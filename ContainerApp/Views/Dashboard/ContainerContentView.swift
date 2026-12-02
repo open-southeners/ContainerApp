@@ -57,37 +57,37 @@ struct ContainerContentView: View {
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    Table(model.filteredContainers, selection: $model.selectedContainerID) {
+                    Table(model.filteredContainers, selection: $model.selectedContainerID, sortOrder: $model.containerSortOrder) {
                         // Name: no .width modifier → flexible, absorbs remaining
                         // space after fixed-width columns are laid out.  This makes
                         // the table stretch to fill the pane horizontally.
-                        TableColumn("Name") { container in
+                        TableColumn("Name", value: \.name) { container in
                             Text(container.name)
                                 .fontWeight(.medium)
                         }
 
                         // Image: also unconstrained so it can grow with the window
                         // alongside Name, keeping long image references readable.
-                        TableColumn("Image") { container in
+                        TableColumn("Image", value: \.image) { container in
                             Text(container.image)
                                 .foregroundStyle(.secondary)
                         }
 
-                        TableColumn("State") { container in
+                        TableColumn("State", value: \.state.displayName) { container in
                             Label(container.state.displayName, systemImage: container.state.systemImage)
                                 .foregroundStyle(container.state.color)
                                 .labelStyle(.titleAndIcon)
                         }
                         .width(min: 100, ideal: 120)
 
-                        TableColumn("CPU") { container in
+                        TableColumn("CPU", sortUsing: KeyPathComparator(\.cpuPercent)) { container in
                             Text(container.cpuText ?? "–")
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }
                         .width(min: 60, ideal: 80)
 
-                        TableColumn("Memory") { container in
+                        TableColumn("Memory", sortUsing: KeyPathComparator(\.memoryUsageBytes)) { container in
                             Text(container.memoryText ?? "–")
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()

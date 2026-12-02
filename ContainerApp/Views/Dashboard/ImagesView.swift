@@ -65,24 +65,24 @@ struct ImagesView: View {
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    Table(model.images, selection: $model.selectedImageID) {
+                    Table(model.sortedImages, selection: $model.selectedImageID, sortOrder: $model.imageSortOrder) {
                         // Name: no .width modifier → flexible, absorbs all remaining
                         // space after the fixed-width columns are measured.  This is
                         // what makes the table fill the pane horizontally; a column
                         // with no constraint is the only one the layout engine treats
                         // as truly resizable to fill the parent.
-                        TableColumn("Name") { image in
+                        TableColumn("Name", value: \.displayName) { image in
                             Text(image.displayName)
                                 .fontWeight(.medium)
                         }
 
-                        TableColumn("Tag") { image in
+                        TableColumn("Tag", sortUsing: KeyPathComparator(\.tag)) { image in
                             Text(image.tag ?? "–")
                                 .foregroundStyle(.secondary)
                         }
                         .width(min: 60, ideal: 80)
 
-                        TableColumn("Size") { image in
+                        TableColumn("Size", sortUsing: KeyPathComparator(\.sizeBytes)) { image in
                             Text(formattedSize(image.sizeBytes))
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
@@ -91,18 +91,18 @@ struct ImagesView: View {
 
                         // Created: also unconstrained so it can share any leftover
                         // horizontal space with Name, keeping date text readable.
-                        TableColumn("Created") { image in
+                        TableColumn("Created", sortUsing: KeyPathComparator(\.createdAt)) { image in
                             Text(formattedDate(image.createdAt))
                                 .foregroundStyle(.secondary)
                         }
 
-                        TableColumn("Arch") { image in
-                            Text(filteredArchitectures(image.architectures).joined(separator: ", "))
+                        TableColumn("Arch", value: \.displayArchitectures) { image in
+                            Text(image.displayArchitectures)
                                 .foregroundStyle(.secondary)
                         }
                         .width(min: 60, ideal: 80)
 
-                        TableColumn("In Use") { image in
+                        TableColumn("In Use", value: \.inUseSortKey) { image in
                             if image.isInUse {
                                 Image(systemName: "checkmark.circle.fill")
                                     .foregroundStyle(.green)
@@ -203,9 +203,4 @@ struct ImagesView: View {
         return date.formatted(.relative(presentation: .named))
     }
 
-    /// Filters out `"unknown"` architecture entries that come from OCI attestation shims
-    /// on multi-arch images, keeping only real platform identifiers.
-    private func filteredArchitectures(_ architectures: [String]) -> [String] {
-        architectures.filter { $0 != "unknown" }
-    }
 }

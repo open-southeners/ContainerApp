@@ -69,6 +69,13 @@ final class ContainersViewModel {
         }
     }
     var sidebarSelection: SidebarSection? = .all
+    /// Column sort chosen by clicking the containers table headers. Empty keeps the
+    /// runtime's order.
+    var containerSortOrder: [KeyPathComparator<ContainerSummary>] = []
+    /// Column sort of the images table. Empty keeps the runtime's order.
+    var imageSortOrder: [KeyPathComparator<ImageSummary>] = []
+    /// Column sort of the compose projects table. Empty keeps the order projects were added.
+    var composeSortOrder: [KeyPathComparator<ComposeProjectRow>] = []
     var detailTab: ContainerDetailTab = .overview
     var logsText: String = ""
     var inspectText: String = ""
@@ -164,16 +171,18 @@ final class ContainersViewModel {
     }
 
     var filteredContainers: [ContainerSummary] {
+        let filtered: [ContainerSummary]
         switch sidebarSelection {
         case .all, .none:
-            return containers
+            filtered = containers
         case .running:
-            return containers.filter { $0.state == .running }
+            filtered = containers.filter { $0.state == .running }
         case .stopped:
-            return containers.filter { $0.state != .running }
+            filtered = containers.filter { $0.state != .running }
         case .images, .compose, .settings:
             return []
         }
+        return containerSortOrder.isEmpty ? filtered : filtered.sorted(using: containerSortOrder)
     }
 
     // MARK: Methods
@@ -359,6 +368,7 @@ final class ContainersViewModel {
             guard let entry = statsMap[c.id] else { return c }
             var m = c
             // CPU text: formatted percentage, or "–" for the first sample.
+            m.cpuPercent = entry.cpuPercent
             if let pct = entry.cpuPercent {
                 m.cpuText = String(format: "%.1f%%", pct)
             } else {
@@ -366,6 +376,7 @@ final class ContainersViewModel {
             }
             // Memory text: usage portion only (e.g. "24.3 MB"), from the stats entry.
             if let usageBytes = entry.memoryUsageBytes {
+                m.memoryUsageBytes = usageBytes
                 let formatter = ByteCountFormatter()
                 formatter.allowedUnits = [.useBytes, .useKB, .useMB, .useGB]
                 formatter.countStyle = .binary
@@ -508,6 +519,28 @@ final class ContainersViewModel {
     ///
     /// Computed as a convenience over `detectDuplicateProjectNames` so that SwiftUI
     /// views can read it as a plain property with no extra bookkeeping.
+    /// `images` in the order chosen by clicking the images table headers.
+    var sortedImages: [ImageSummary] {
+        imageSortOrder.isEmpty ? images : images.sorted(using: imageSortOrder)
+    }
+
+    /// Compose projects as table rows, in the order chosen by clicking the headers.
+    var composeProjectRows: [ComposeProjectRow] {
+        let duplicates = duplicateProjectNames
+        let rows = composeProjects.map { project in
+            let statuses = project.isMissing
+                ? []
+                : Self.serviceStatuses(for: project, containers: containers)
+            return ComposeProjectRow(
+                project: project,
+                runningCount: project.isMissing ? -1 : statuses.filter { $0.state == .running }.count,
+                serviceCount: statuses.count,
+                hasDuplicateName: !project.isMissing && duplicates.contains(project.projectName)
+            )
+        }
+        return composeSortOrder.isEmpty ? rows : rows.sorted(using: composeSortOrder)
+    }
+
     var duplicateProjectNames: Set<String> {
         Self.detectDuplicateProjectNames(composeProjects)
     }

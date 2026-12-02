@@ -41,3 +41,13 @@ struct ImageSummary: Identifiable, Hashable, Sendable {
     /// active container list. Never decoded from the CLI; set by the view model.
     var isInUse: Bool = false
 }
+
+extension ImageSummary {
+    /// Architectures shown in the UI, without the `"unknown"` attestation shims.
+    var displayArchitectures: String {
+        architectures.filter { $0 != "unknown" }.joined(separator: ", ")
+    }
+
+    /// `isInUse` as a sortable number (Bool isn't `Comparable`): 1 in use, 0 not.
+    var inUseSortKey: Int { isInUse ? 1 : 0 }
+}

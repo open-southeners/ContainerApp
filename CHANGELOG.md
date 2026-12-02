@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Clicking a column header in the Containers, Images and Compose tables now sorts by that column; click it again to reverse the order. CPU, Memory and Size sort by value, and the Compose Status and Services columns sort by how many services are running.
+
 ## [1.4.0] - 2026-10-18
 
 ### Added

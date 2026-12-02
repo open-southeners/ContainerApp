@@ -105,31 +105,31 @@ struct ComposeProjectsView: View {
                         addProjectButton
                     }
                 } else {
-                    Table(model.composeProjects, selection: $model.selectedComposeProjectID) {
+                    Table(model.composeProjectRows, selection: $model.selectedComposeProjectID, sortOrder: $model.composeSortOrder) {
                         // Status: aggregate dot/icon for the project.
-                        TableColumn("Status") { project in
-                            projectStatusView(project)
+                        TableColumn("Status", value: \.statusRank) { row in
+                            projectStatusView(row)
                         }
                         .width(min: 50, ideal: 60)
 
                         // Name: flexible, absorbs remaining horizontal space.
-                        TableColumn("Name") { project in
-                            Text(project.displayName)
+                        TableColumn("Name", value: \.name) { row in
+                            Text(row.name)
                                 .fontWeight(.medium)
                         }
 
                         // Services: "N of M running" summary.
-                        TableColumn("Services") { project in
-                            Text(servicesSummary(project))
+                        TableColumn("Services", value: \.runningCount) { row in
+                            Text(servicesSummary(row))
                                 .foregroundStyle(.secondary)
                         }
                         .width(min: 100, ideal: 130)
 
                         // Path: abbreviated, full path on tooltip.
-                        TableColumn("Path") { project in
-                            Text(project.fileURL.abbreviatingWithTilde)
+                        TableColumn("Path", value: \.path) { row in
+                            Text(row.project.fileURL.abbreviatingWithTilde)
                                 .foregroundStyle(.secondary)
-                                .help(project.fileURL.path)
+                                .help(row.path)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -221,12 +221,13 @@ struct ComposeProjectsView: View {
     // MARK: Row helpers
 
     @ViewBuilder
-    private func projectStatusView(_ project: ComposeProject) -> some View {
+    private func projectStatusView(_ row: ComposeProjectRow) -> some View {
+        let project = row.project
         if project.isMissing {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
                 .accessibilityLabel("File missing")
-        } else if model.duplicateProjectNames.contains(project.projectName) {
+        } else if row.hasDuplicateName {
             // Two or more registered projects share this project name, which causes
             // container-id collisions (both produce "<name>-<service>" containers).
             Image(systemName: "exclamationmark.triangle")
@@ -237,48 +238,33 @@ struct ComposeProjectsView: View {
                     "Both projects will produce containers with identical ids, causing collisions. " +
                     "Rename one project's top-level `name:` field or move it to a differently-named folder."
                 )
+        } else if row.serviceCount == 0 {
+            Circle()
+                .fill(Color.secondary.opacity(0.5))
+                .frame(width: 8, height: 8)
+                .accessibilityLabel("No services")
+        } else if row.runningCount == row.serviceCount {
+            Circle()
+                .fill(Color.green)
+                .frame(width: 8, height: 8)
+                .accessibilityLabel("All running")
+        } else if row.runningCount > 0 {
+            Circle()
+                .fill(Color.yellow)
+                .frame(width: 8, height: 8)
+                .accessibilityLabel("Some running")
         } else {
-            let statuses = ContainersViewModel.serviceStatuses(
-                for: project,
-                containers: model.containers
-            )
-            let runningCount = statuses.filter { $0.state == .running }.count
-            let totalCount = statuses.count
-
-            if totalCount == 0 {
-                Circle()
-                    .fill(Color.secondary.opacity(0.5))
-                    .frame(width: 8, height: 8)
-                    .accessibilityLabel("No services")
-            } else if runningCount == totalCount {
-                Circle()
-                    .fill(Color.green)
-                    .frame(width: 8, height: 8)
-                    .accessibilityLabel("All running")
-            } else if runningCount > 0 {
-                Circle()
-                    .fill(Color.yellow)
-                    .frame(width: 8, height: 8)
-                    .accessibilityLabel("Some running")
-            } else {
-                Circle()
-                    .fill(Color.secondary.opacity(0.5))
-                    .frame(width: 8, height: 8)
-                    .accessibilityLabel("None running")
-            }
+            Circle()
+                .fill(Color.secondary.opacity(0.5))
+                .frame(width: 8, height: 8)
+                .accessibilityLabel("None running")
         }
     }
 
-    private func servicesSummary(_ project: ComposeProject) -> String {
-        if project.isMissing { return "–" }
-        let statuses = ContainersViewModel.serviceStatuses(
-            for: project,
-            containers: model.containers
-        )
-        let total = statuses.count
-        let running = statuses.filter { $0.state == .running }.count
-        if total == 0 { return "No services" }
-        return "\(running) of \(total) running"
+    private func servicesSummary(_ row: ComposeProjectRow) -> String {
+        if row.project.isMissing { return "–" }
+        if row.serviceCount == 0 { return "No services" }
+        return "\(row.runningCount) of \(row.serviceCount) running"
     }
 
     // MARK: Confirmation dialog helpers

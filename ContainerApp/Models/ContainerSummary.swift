@@ -12,6 +12,10 @@ struct ContainerSummary: Identifiable, Hashable, Codable, Sendable {
     var ports: String?
     var cpuText: String?
     var memoryText: String?
+    /// Raw values behind `cpuText` / `memoryText`, kept so the table can sort
+    /// numerically. Filled from stats alongside the text; `nil` when unknown.
+    var cpuPercent: Double? = nil
+    var memoryUsageBytes: UInt64? = nil
     /// Raw fully-qualified image reference as reported by the CLI, e.g.
     /// `docker.io/library/alpine:latest`. Used for in-use cross-referencing
     /// with `ImageSummary.reference`. `nil` when the container has no image
