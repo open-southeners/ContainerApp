@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Container System settings** in Settings: the container system's own defaults from its `config.toml`, the same values `container system property list` prints. They include CPUs, memory and DNS for new containers, the local DNS domain, default registry and network subnets, the image builder's resources and Rosetta, and `container machine` defaults. Settings is read only, with buttons to open `config.toml` and, when the file has changed since the system started, to restart the container system so it applies.
+
 ### Changed
 
 - **Container Overview** now shows everything `container inspect` reports, in sections: image digest and platform, process (command, working directory, user), resources, each network's addresses, DNS and ports, mounts, labels and runtime options. It replaces the Inspect tab; **Copy JSON** on the Overview still copies the raw inspect JSON.

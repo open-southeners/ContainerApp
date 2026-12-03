@@ -245,6 +245,10 @@ private final class FailingStopMockRuntime: ContainerRuntime {
         try await inner.systemStatus()
     }
 
+    func systemSettings() async throws -> ContainerSystemSettings {
+        try await inner.systemSettings()
+    }
+
     func listImages() async throws -> [ImageSummary] {
         try await inner.listImages()
     }

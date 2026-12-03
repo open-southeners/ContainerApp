@@ -229,6 +229,7 @@ final class TrackedMockRuntime: ContainerRuntime, @unchecked Sendable {
     func startSystem() async throws {}
     func stopSystem() async throws {}
     func systemStatus() async throws -> ContainerSystemStatus { .running }
+    func systemSettings() async throws -> ContainerSystemSettings { .mock }
     func listImages() async throws -> [ImageSummary] { [] }
     func inspectImage(reference: String) async throws -> String { "{}" }
     func deleteImage(reference: String) async throws {}

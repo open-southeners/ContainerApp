@@ -204,6 +204,15 @@ struct ContainerAPIRuntimeIntegrationTests {
         #expect(try await runtime.systemStatus() == .running)
     }
 
+    @Test("systemSettings reads the running system's configuration", .timeLimit(.minutes(1)))
+    func systemSettingsReadable() async throws {
+        let settings = try await runtime.systemSettings()
+        #expect(settings.containers.cpus >= 1)
+        #expect(settings.containers.memoryBytes > 0)
+        #expect(!settings.registryDomain.isEmpty)
+        #expect(settings.configFileURL.lastPathComponent == "config.toml")
+    }
+
     // MARK: - Test 2: Kill + delete
 
     /// Creates a second scratch container, kills it (SIGKILL), verifies it is

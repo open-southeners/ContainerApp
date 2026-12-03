@@ -1,3 +1,4 @@
+import ContainerPersistence
 import ContainerResource
 import Foundation
 
@@ -304,4 +305,40 @@ func renderInspectJSON<T: Encodable>(_ value: T) throws -> String {
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     encoder.dateEncodingStrategy = .iso8601
     return String(decoding: try encoder.encode(value), as: UTF8.self)
+}
+
+// MARK: - System settings
+
+extension ContainerSystemConfig {
+    func toSystemSettings(configFileURL: URL, configFileExists: Bool, hasUnappliedChanges: Bool) -> ContainerSystemSettings {
+        ContainerSystemSettings(
+            containers: .init(
+                cpus: container.cpus,
+                memoryBytes: container.memory.toUInt64(unit: .bytes),
+                dnsDomain: container.dns?.domain,
+                nameservers: container.dns?.nameservers ?? [],
+                searchDomains: container.dns?.searchDomains ?? [],
+                dnsOptions: container.dns?.options ?? []
+            ),
+            builder: .init(
+                cpus: build.cpus,
+                memoryBytes: build.memory.toUInt64(unit: .bytes),
+                rosetta: build.rosetta,
+                image: build.image
+            ),
+            machines: .init(
+                cpus: machine.cpus,
+                memoryBytes: machine.memory.toUInt64(unit: .bytes),
+                homeMount: ContainerSystemSettings.Machines.HomeMount(rawValue: machine.homeMount.rawValue) ?? .readWrite,
+                nestedVirtualization: machine.virtualization
+            ),
+            localDNSDomain: dns.domain,
+            networkSubnet: network.subnet.map(String.init(describing:)),
+            networkSubnetV6: network.subnetv6.map(String.init(describing:)),
+            registryDomain: registry.domain,
+            configFileURL: configFileURL,
+            configFileExists: configFileExists,
+            hasUnappliedChanges: hasUnappliedChanges
+        )
+    }
 }

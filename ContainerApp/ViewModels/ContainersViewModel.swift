@@ -94,6 +94,11 @@ final class ContainersViewModel {
     var systemStatus: ContainerSystemStatus = .unknown("Not checked")
     var isLoading: Bool = false
     var errorMessage: String?
+    /// The container system's `config.toml` settings, read on demand by the Settings page;
+    /// nil until loaded or while the system isn't running.
+    var systemSettings: ContainerSystemSettings?
+    /// Why `systemSettings` couldn't be read, other than the system not running.
+    var systemSettingsError: String?
 
     // MARK: Image state
 
@@ -756,6 +761,39 @@ final class ContainersViewModel {
         // for the entire operation, avoiding a false→true→false flicker at the
         // refresh boundary.
         await refresh(quiet: true)
+    }
+
+    /// Reads the container system's settings. Only a running system reports where its
+    /// configuration lives, so a stopped one leaves `systemSettings` nil without an error.
+    func loadSystemSettings() async {
+        do {
+            systemSettings = try await runtime.systemSettings()
+            systemSettingsError = nil
+        } catch ContainerRuntimeError.systemNotRunning, ContainerRuntimeError.cliNotFound {
+            systemSettings = nil
+            systemSettingsError = nil
+        } catch is CancellationError {
+            return
+        } catch {
+            systemSettings = nil
+            systemSettingsError = error.localizedDescription
+        }
+    }
+
+    /// Stops and starts the container system so it loads the edited `config.toml`.
+    /// Running containers are stopped with it.
+    func restartSystem() async {
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            try await runtime.stopSystem()
+            try await runtime.startSystem()
+            errorMessage = nil
+        } catch {
+            handle(error)
+        }
+        await refresh(quiet: true)
+        await loadSystemSettings()
     }
 
     func stopSystem() async {

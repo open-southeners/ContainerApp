@@ -467,6 +467,11 @@ final class MockContainerRuntime: ContainerRuntime {
         return .running
     }
 
+    func systemSettings() async throws -> ContainerSystemSettings {
+        try await Task.sleep(for: .milliseconds(200))
+        return .mock
+    }
+
     // MARK: - Image management
 
     func listImages() async throws -> [ImageSummary] {
@@ -499,4 +504,20 @@ final class MockContainerRuntime: ContainerRuntime {
         let containerRefs = Set(containers.compactMap { $0.imageReference })
         return await store.pruneImages(containerRefs: containerRefs)
     }
+}
+
+extension ContainerSystemSettings {
+    /// The defaults of `container` 1.7.1 with no `config.toml`.
+    static let mock = ContainerSystemSettings(
+        containers: .init(cpus: 4, memoryBytes: 1 << 30, dnsDomain: nil, nameservers: [], searchDomains: [], dnsOptions: []),
+        builder: .init(cpus: 2, memoryBytes: 2 << 30, rosetta: true, image: "ghcr.io/apple/container-builder-shim/builder:0.13.3"),
+        machines: .init(cpus: 8, memoryBytes: 24 << 30, homeMount: .readWrite, nestedVirtualization: false),
+        localDNSDomain: nil,
+        networkSubnet: nil,
+        networkSubnetV6: nil,
+        registryDomain: "docker.io",
+        configFileURL: URL(filePath: NSHomeDirectory()).appending(path: ".config/container/config.toml"),
+        configFileExists: false,
+        hasUnappliedChanges: false
+    )
 }

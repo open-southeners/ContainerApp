@@ -329,6 +329,26 @@ final class ContainerAPIRuntime: ContainerRuntime {
         }
     }
 
+    func systemSettings() async throws -> ContainerSystemSettings {
+        try await request {
+            let config = try await systemConfig()
+            // The user edits `~/.config/container/config.toml`; `container system start`
+            // copies it into the app root, and that copy is what the running system uses.
+            let userFile = ConfigurationLoader.configurationFile(.home)
+            let health = try await ClientHealthCheck.ping(timeout: .seconds(10))
+            let loadedFile = ConfigurationLoader.configurationFile(
+                in: FilePath(health.appRoot.path(percentEncoded: false)), of: .appRoot
+            )
+            let userData = FileManager.default.contents(atPath: userFile.string)
+            let loadedData = FileManager.default.contents(atPath: loadedFile.string)
+            return config.toSystemSettings(
+                configFileURL: URL(filePath: userFile.string),
+                configFileExists: userData != nil,
+                hasUnappliedChanges: userData != loadedData
+            )
+        }
+    }
+
     // MARK: - Image management
 
     func listImages() async throws -> [ImageSummary] {

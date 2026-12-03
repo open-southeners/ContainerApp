@@ -16,6 +16,9 @@ protocol ContainerRuntime: Sendable {
     func startSystem() async throws
     func stopSystem() async throws
     func systemStatus() async throws -> ContainerSystemStatus
+    /// The container system's settings (`container system property list`): the user's
+    /// `config.toml` merged with the defaults, as the running system loaded them.
+    func systemSettings() async throws -> ContainerSystemSettings
 
     // MARK: - Image management
 

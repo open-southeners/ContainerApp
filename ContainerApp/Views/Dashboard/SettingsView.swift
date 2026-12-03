@@ -4,7 +4,8 @@ import AppKit
 /// Settings pane shown when the user selects "Settings" in the sidebar.
 ///
 /// Provides text fields (and Browse… buttons) for overriding the paths to the
-/// `container` and `container-compose` CLI binaries.  Values are persisted via
+/// `container` and `container-compose` CLI binaries, and shows the container
+/// system's own settings from its `config.toml`.  Values are persisted via
 /// `@AppStorage` so they are available to the respective runtimes on every
 /// subsequent resolve cycle.
 struct SettingsView: View {
@@ -29,6 +30,8 @@ struct SettingsView: View {
                     Task { await model.reprobeCompose() }
                 }
             )
+
+            ContainerSystemSettingsSections()
 
             DockerCompatSection()
 
