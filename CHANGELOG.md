@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-03
+
 ### Added
 
 - **Search** in the dashboard toolbar filters the current page: containers by name or image, images by name or tag, and Compose projects by name. Each page keeps its own search, and **Edit → Find** (⌘F) jumps to the field.
@@ -24,7 +26,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Menu bar** redesigned: the menu bar item shows the running container count, a CPU sparkline and the memory in use, and the popover is now stacked cards — the container system with combined CPU and memory, running containers with live CPU bars (logs, shell and stop appear on hover), stopped containers in a collapsible list, and a dock for refresh, start/stop system, dashboard, settings and quit.
 - **Image details** now use the same layout as containers. Header buttons switch between **Overview** and **Environment**, and **Delete** sits beside them. The Overview shows what `container image inspect` reports, in sections: digest, size and the containers using the image; each platform with its size and digest; and the entrypoint, command, working directory, user and layer count, plus labels. It replaces the Raw JSON tab; **Copy JSON** copies the same JSON. Environment lists the image's default environment variables.
 - The container detail panel's tabs are now buttons in its header (Overview, Environment, Logs, Stats), next to the Shell, Start/Stop, Kill and Delete actions; they shrink to icons with tooltips when the window is narrow.
-
 - Built against `container` 1.7.1 (was 1.5.0), which brings the image-pull digest check and other fixes from the newer client library. The app still works with `container` 1.0 and later.
 
 ### Fixed
@@ -132,7 +133,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - XcodeGen `project.yml` as the sole source of truth for the Xcode project (`.xcodeproj` is gitignored).
 - App Sandbox disabled; `NSAppleEventsUsageDescription` declared for Terminal scripting.
 
-[Unreleased]: https://github.com/open-southeners/ContainerApp/compare/1.4.0...HEAD
+[Unreleased]: https://github.com/open-southeners/ContainerApp/compare/1.5.0...HEAD
+[1.5.0]: https://github.com/open-southeners/ContainerApp/compare/1.4.0...1.5.0
 [1.4.0]: https://github.com/open-southeners/ContainerApp/compare/1.3.0...1.4.0
 [1.3.0]: https://github.com/open-southeners/ContainerApp/compare/1.2.0...1.3.0
 [1.2.0]: https://github.com/open-southeners/ContainerApp/compare/1.1.0...1.2.0
