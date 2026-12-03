@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Releases are **signed with Developer ID and notarized by Apple**, so Container opens straight away instead of being blocked by Gatekeeper on first launch.
+
 ## [1.5.0] - 2026-12-03
 
 ### Added

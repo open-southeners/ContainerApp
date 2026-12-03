@@ -56,6 +56,14 @@ under `## [X.Y.Z] - <date>` and add its compare link, commit, then push a tag `X
 prefix). The release workflow fails if the tag doesn't match `MARKETING_VERSION` (a prerelease
 suffix like `-beta.1` is ignored) and builds the GitHub release notes from that CHANGELOG section.
 
+Release builds are signed with Developer ID (hardened runtime), notarized and stapled by
+`scripts/sign-and-notarize.sh`, using the `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`,
+`APPLE_PASSWORD` and `APPLE_TEAM_ID` secrets, the same ones rcomp uses (see README → Distribution); a tag build without them fails. Branch/PR builds stay
+ad-hoc. Anything that needs a new hardened-runtime exception must go in
+`ContainerApp/ContainerApp.entitlements` (today only Apple Events, for Open Shell). CI resolves
+packages fresh (no committed `Package.resolved`), so regenerate the notices from a fresh resolve
+(delete `build/DerivedData/SourcePackages` and the project's `Package.resolved`) before tagging.
+
 ## Third-party licenses
 
 The app links Apache 2.0 / MIT / BSD / OpenSSL-licensed code (the `apple/container` client,

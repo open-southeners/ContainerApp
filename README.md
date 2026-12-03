@@ -93,6 +93,18 @@ xcodebuild -scheme ContainerApp -destination 'platform=macOS,arch=arm64' \
 
 App Sandbox is **disabled** — the app must reach the container system's XPC apiserver and spawn the CLI to start and stop it. Distribution is via **Developer ID**, not the Mac App Store. Opening a shell in a container triggers a one-time macOS Automation consent prompt (declared via `NSAppleEventsUsageDescription`).
 
+Release builds (tags) are signed with a Developer ID Application certificate under the hardened runtime, notarized and stapled by `scripts/sign-and-notarize.sh`. Branch and pull request builds stay ad-hoc signed. The release workflow uses the same Apple secrets as the organization's other macOS apps:
+
+| Secret | What it holds |
+| --- | --- |
+| `APPLE_CERTIFICATE` | The Developer ID Application certificate and its private key, exported from Keychain Access as `.p12`, then `base64 -i cert.p12` |
+| `APPLE_CERTIFICATE_PASSWORD` | The password set when exporting the `.p12` |
+| `APPLE_ID` | The Apple Account of the developer team, used to notarize |
+| `APPLE_PASSWORD` | An app-specific password for that account (account.apple.com → Sign-In and Security) |
+| `APPLE_TEAM_ID` | The team ID, e.g. `6ZKL3ZKFLP` |
+
+To check them without releasing, run the **Build** workflow by hand with the current version; the signed zip is kept as the run's artifact. Locally, `SKIP_NOTARIZE=1 scripts/sign-and-notarize.sh path/to/Container.app out.zip` signs with your keychain's Developer ID certificate, and `NOTARY_PROFILE=<profile>` (from `xcrun notarytool store-credentials`) notarizes too.
+
 ## Architecture
 
 ```
