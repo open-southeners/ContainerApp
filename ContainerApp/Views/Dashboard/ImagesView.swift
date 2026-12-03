@@ -139,7 +139,7 @@ struct ImagesView: View {
             // MARK: Bottom pane — detail panel or hint
             Group {
                 if let selected = model.selectedImage {
-                    ImageDetailPanel(image: selected)
+                    ImageDetailPanel(image: selected) { imageToDelete = selected }
                 } else {
                     ContentUnavailableView(
                         "No Image Selected",

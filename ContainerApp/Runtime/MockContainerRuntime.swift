@@ -479,15 +479,32 @@ final class MockContainerRuntime: ContainerRuntime {
         return await store.listImages()
     }
 
-    /// Returns a small pretty-printed JSON blob for the given reference.
+    /// Returns a small pretty-printed JSON blob and matching details for the given reference.
     /// Throws `.notFound(id:)` for unknown references, matching the real CLI behaviour.
-    func inspectImage(reference: String) async throws -> String {
+    func inspectImage(reference: String) async throws -> ImageInspection {
         try await Task.sleep(for: .milliseconds(200))
         let images = await store.listImages()
         guard let image = images.first(where: { $0.reference == reference }) else {
             throw ContainerRuntimeError.notFound(id: reference)
         }
-        return Self.fakeImageInspect(for: image)
+        let platforms = image.architectures.filter { $0 != "unknown" }.map {
+            ImageDetails.Platform(name: "linux/\($0)", digest: "sha256:\(image.id)-\($0)", sizeBytes: image.sizeBytes ?? 0)
+        }
+        let details = ImageDetails(
+            digest: "sha256:\(image.id)",
+            platforms: platforms,
+            configPlatform: platforms.first?.name,
+            entrypoint: [],
+            command: ["/bin/sh"],
+            workingDirectory: "/",
+            user: nil,
+            stopSignal: nil,
+            author: nil,
+            layerCount: 1,
+            environment: [.init(key: "PATH", value: "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")],
+            labels: []
+        )
+        return ImageInspection(json: Self.fakeImageInspect(for: image), details: details)
     }
 
     /// Removes the image matching `reference` from the in-memory store.

@@ -363,12 +363,12 @@ final class ContainerAPIRuntime: ContainerRuntime {
     }
 
     /// The image rendered as `container image inspect <reference>` prints it.
-    func inspectImage(reference: String) async throws -> String {
+    func inspectImage(reference: String) async throws -> ImageInspection {
         try await request(id: reference) {
             let config = try await systemConfig()
             let resource = try await image(reference: reference, config: config)
                 .toImageResource(containerSystemConfig: config)
-            return try renderInspectJSON([resource])
+            return ImageInspection(json: try renderInspectJSON([resource]), details: resource.toImageDetails())
         }
     }
 

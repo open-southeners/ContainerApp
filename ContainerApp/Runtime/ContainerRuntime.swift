@@ -24,9 +24,9 @@ protocol ContainerRuntime: Sendable {
 
     /// `container image list --format json` decoded into `ImageSummary` values.
     func listImages() async throws -> [ImageSummary]
-    /// `container image inspect <reference>` — returns the raw pretty-printed JSON string.
+    /// `container image inspect <reference>`: its JSON plus the same data as display values.
     /// Throws `.notFound(id:)` when the reference is unknown to the runtime.
-    func inspectImage(reference: String) async throws -> String
+    func inspectImage(reference: String) async throws -> ImageInspection
     /// `container image delete <reference>` — removes the image from the local store.
     func deleteImage(reference: String) async throws
     /// `container image prune` — removes dangling images and returns the CLI summary line

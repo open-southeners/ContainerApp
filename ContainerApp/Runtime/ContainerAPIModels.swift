@@ -1,4 +1,5 @@
 import ContainerPersistence
+import ContainerizationOCI
 import ContainerResource
 import Foundation
 
@@ -292,6 +293,44 @@ extension ImageResource {
             // Real on-disk weight: index descriptor + config + layers, per variant.
             sizeBytes: variants.reduce(0) { $0 + $1.size },
             architectures: variants.map { $0.platform.architecture }
+        )
+    }
+}
+
+// MARK: - Mapping: ImageResource → ImageDetails
+
+extension ImageResource {
+    /// The architecture of this Mac, the one whose configuration the Overview shows.
+    static var hostArchitecture: String {
+        #if arch(arm64)
+        "arm64"
+        #else
+        "amd64"
+        #endif
+    }
+
+    func toImageDetails(preferredArchitecture: String = hostArchitecture) -> ImageDetails {
+        // Multi-arch images carry attestation shims with an "unknown" architecture.
+        let runnable = variants.filter { $0.platform.architecture != "unknown" }
+        let shown = runnable.first { $0.platform.architecture == preferredArchitecture } ?? runnable.first
+        let config = shown?.config.config
+        return ImageDetails(
+            digest: configuration.descriptor.digest,
+            platforms: runnable.map {
+                ImageDetails.Platform(name: $0.platform.description, digest: $0.digest, sizeBytes: $0.size)
+            },
+            configPlatform: shown?.platform.description,
+            entrypoint: config?.entrypoint ?? [],
+            command: config?.cmd ?? [],
+            workingDirectory: config?.workingDir.flatMap { $0.isEmpty ? nil : $0 },
+            user: config?.user.flatMap { $0.isEmpty ? nil : $0 },
+            stopSignal: config?.stopSignal.flatMap { $0.isEmpty ? nil : $0 },
+            author: shown?.config.author.flatMap { $0.isEmpty ? nil : $0 },
+            layerCount: shown?.config.rootfs.diffIDs.count,
+            environment: ContainerDetails.keyValues(fromEnvironment: config?.env ?? []),
+            labels: (config?.labels ?? [:])
+                .map { ImageDetails.KeyValue(key: $0.key, value: $0.value) }
+                .sorted { $0.key < $1.key }
         )
     }
 }

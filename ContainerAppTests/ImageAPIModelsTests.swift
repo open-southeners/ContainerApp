@@ -83,6 +83,42 @@ struct ImageAPIModelsTests {
         #expect(img.tag == "latest")
     }
 
+    @Test("Image details: digest, platform and run configuration from image-inspect.json")
+    func imageDetails() throws {
+        let resource = try #require(try decodeFixture([ImageResource].self, named: "image-inspect").first)
+        let details = resource.toImageDetails(preferredArchitecture: "arm64")
+
+        #expect(details.digest == "sha256:a2d49ea686c2adfe3c992e47dc3b5e7fa6e6b5055609400dc2acaeb241c829f4")
+        #expect(details.platforms.map(\.name) == ["linux/arm64"])
+        #expect(details.platforms.first?.sizeBytes == 4_203_982)
+        #expect(details.configPlatform == "linux/arm64")
+        #expect(details.entrypoint.isEmpty)
+        #expect(details.command == ["/bin/sh"])
+        #expect(details.workingDirectory == "/")
+        #expect(details.user == nil)
+        #expect(details.layerCount == 1)
+        #expect(details.environment.map(\.key) == ["PATH"])
+        #expect(details.labels.isEmpty)
+    }
+
+    @Test("Multi-arch details drop attestation shims and show this Mac's platform")
+    func multiArchDetails() throws {
+        let postgres = try #require(
+            try decodeFixture([ImageResource].self, named: "image-list")
+                .first { $0.configuration.name.contains("postgres") }
+        )
+        let onArm = postgres.toImageDetails(preferredArchitecture: "arm64")
+        #expect(onArm.platforms.count == 8)
+        #expect(!onArm.platforms.contains { $0.name.contains("unknown") })
+        #expect(onArm.configPlatform == "linux/arm64")
+
+        let onIntel = postgres.toImageDetails(preferredArchitecture: "amd64")
+        #expect(onIntel.configPlatform == "linux/amd64")
+
+        let elsewhere = postgres.toImageDetails(preferredArchitecture: "mips")
+        #expect(elsewhere.configPlatform == onArm.platforms.first?.name)
+    }
+
     // MARK: Reference edge cases
 
     @Test("Reference without tag: tag is nil, displayName is the full name part")

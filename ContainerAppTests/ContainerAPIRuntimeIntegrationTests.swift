@@ -166,7 +166,10 @@ struct ContainerAPIRuntimeIntegrationTests {
 
         // --- 2. inspectImage on the first element (when at least one image exists) ---
         if let first = images.first {
-            let json = try await runtime.inspectImage(reference: first.reference)
+            let inspection = try await runtime.inspectImage(reference: first.reference)
+            let json = inspection.json
+            #expect(!inspection.details.platforms.isEmpty,
+                    "inspectImage should report at least one platform for '\(first.reference)'")
             #expect(!json.isEmpty,
                     "inspectImage should return a non-empty string for '\(first.reference)'")
             // The raw JSON must at least contain the reference string we passed in,

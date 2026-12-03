@@ -253,7 +253,7 @@ private final class FailingStopMockRuntime: ContainerRuntime {
         try await inner.listImages()
     }
 
-    func inspectImage(reference: String) async throws -> String {
+    func inspectImage(reference: String) async throws -> ImageInspection {
         try await inner.inspectImage(reference: reference)
     }
 

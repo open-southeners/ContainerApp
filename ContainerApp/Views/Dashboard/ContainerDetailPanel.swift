@@ -132,40 +132,18 @@ struct ContainerDetailPanel: View {
         iconOnly: Bool,
         action: @escaping () -> Void
     ) -> some View {
-        Button(role: role, action: action) {
-            label(title, systemImage: systemImage, iconOnly: iconOnly)
-        }
-        .buttonStyle(.borderless)
-        .help(title)
+        DetailActionButton(title: title, systemImage: systemImage, role: role, iconOnly: iconOnly, action: action)
     }
 
     /// A header button that shows `tab`; the selected one is highlighted.
     private func viewButton(_ tab: ContainerDetailTab, iconOnly: Bool) -> some View {
-        let isSelected = model.detailTab == tab
-        return Button {
+        DetailViewButton(
+            title: tab.displayName,
+            systemImage: tab.systemImage,
+            isSelected: model.detailTab == tab,
+            iconOnly: iconOnly
+        ) {
             model.detailTab = tab
-        } label: {
-            label(tab.displayName, systemImage: tab.systemImage, iconOnly: iconOnly)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
-                .background(
-                    isSelected ? Color.accentColor.opacity(0.15) : Color.clear,
-                    in: RoundedRectangle(cornerRadius: 6)
-                )
-                .contentShape(RoundedRectangle(cornerRadius: 6))
-        }
-        .buttonStyle(.plain)
-        .help(tab.displayName)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    @ViewBuilder
-    private func label(_ title: String, systemImage: String, iconOnly: Bool) -> some View {
-        if iconOnly {
-            Label(title, systemImage: systemImage).labelStyle(.iconOnly)
-        } else {
-            Label(title, systemImage: systemImage)
         }
     }
 }

@@ -107,15 +107,15 @@ final class ContainersViewModel {
     /// The id of the currently-selected image row, driving the detail panel.
     var selectedImageID: String? {
         didSet {
-            // Clear stale inspect JSON whenever the selection changes so the
-            // detail panel never shows JSON from the previously-selected image.
+            // Clear stale inspect data whenever the selection changes so the
+            // detail panel never shows the previously-selected image's details.
             if selectedImageID != oldValue {
-                imageInspectText = ""
+                imageInspection = nil
             }
         }
     }
-    /// Raw JSON returned by `container image inspect` for the selected image.
-    var imageInspectText: String = ""
+    /// `container image inspect` for the selected image: its JSON and details.
+    var imageInspection: ImageInspection?
     /// Transient summary line from the most recent `container image prune` run,
     /// e.g. `"Reclaimed Zero KB in disk space"`.  Cleared when the user dismisses.
     var pruneSummary: String?
@@ -833,13 +833,16 @@ final class ContainersViewModel {
 
     // MARK: Image actions
 
-    /// Loads the raw inspect JSON for `image` into `imageInspectText`.
+    /// Loads `container image inspect` for `image` into `imageInspection`.
     ///
     /// Read-only: errors set `errorMessage` directly (same pattern as `inspect(_:)`),
     /// not via `handle(_:)`, because a failed inspect should not alter system status.
     func inspectImage(_ image: ImageSummary) async {
         do {
-            imageInspectText = try await runtime.inspectImage(reference: image.reference)
+            let inspection = try await runtime.inspectImage(reference: image.reference)
+            // The selection may have moved on while this was loading.
+            guard selectedImageID == image.id else { return }
+            imageInspection = inspection
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription

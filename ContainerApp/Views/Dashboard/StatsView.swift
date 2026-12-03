@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Stats view: CPU and memory rings with a dotted history of the last minute,
-/// network and disk rates, and the process count. Fed by the view model's live poll.
+/// Stats view: one card with CPU and memory rings, a dotted history of the last
+/// minute and the process count; another with network and disk rates. Fed by the view model's live poll.
 struct StatsView: View {
     @Environment(ContainersViewModel.self) private var model
     let container: ContainerSummary
@@ -24,15 +24,9 @@ struct StatsView: View {
             )
         } else if let history, latest != nil {
             ScrollView {
-                Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-                    GridRow {
-                        cpuCard(history)
-                        memoryCard(history)
-                    }
-                    GridRow {
-                        networkCard(history)
-                        diskCard(history)
-                    }
+                VStack(spacing: 10) {
+                    usageCard(history)
+                    trafficCard(history)
                 }
                 .padding(14)
             }
@@ -45,11 +39,50 @@ struct StatsView: View {
 
     // MARK: Cards
 
-    private func cpuCard(_ history: ContainerStatsHistory) -> some View {
+    /// CPU and memory side by side, with the process count.
+    private func usageCard(_ history: ContainerStatsHistory) -> some View {
+        StatCard(title: "CPU & Memory", systemImage: "cpu") {
+            HStack {
+                Label("Processes", systemImage: "square.stack.3d.up")
+                Text(latest?.processCount.map(String.init) ?? "–")
+                    .fontWeight(.medium)
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        } content: {
+            HStack(alignment: .top, spacing: 0) {
+                cpuHalf(history)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Divider().padding(.horizontal, 14)
+                memoryHalf(history)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    /// Network and disk I/O side by side.
+    private func trafficCard(_ history: ContainerStatsHistory) -> some View {
+        StatCard(title: "Network & Disk I/O", systemImage: "arrow.up.arrow.down") {
+            HStack(alignment: .top, spacing: 0) {
+                networkHalf(history)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Divider().padding(.horizontal, 14)
+                diskHalf(history)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    // MARK: Halves
+
+    private func cpuHalf(_ history: ContainerStatsHistory) -> some View {
         let cores = container.cpus ?? 1
         let values = history.series(\.cpuPercent)
         let current = latest?.cpuPercent
-        return StatCard(title: "CPU · \(cores) \(cores == 1 ? "core" : "cores") allocated", systemImage: "cpu", fillsHeight: true) {
+        return VStack(alignment: .leading, spacing: 8) {
+            halfTitle("CPU · \(cores) \(cores == 1 ? "core" : "cores") allocated")
             HStack(spacing: 14) {
                 RingGauge(
                     fraction: (current ?? 0) / 100,
@@ -77,12 +110,12 @@ struct StatsView: View {
         }
     }
 
-    private func memoryCard(_ history: ContainerStatsHistory) -> some View {
+    private func memoryHalf(_ history: ContainerStatsHistory) -> some View {
         let used = latest?.memoryBytes ?? 0
         let limit = latest?.memoryLimitBytes
         let percent = latest?.memoryPercent
-        let title = limit.map { "Memory · \(StatsFormat.bytes($0)) limit" } ?? "Memory"
-        return StatCard(title: title, systemImage: "memorychip", fillsHeight: true) {
+        return VStack(alignment: .leading, spacing: 8) {
+            halfTitle(limit.map { "Memory · \(StatsFormat.bytes($0)) limit" } ?? "Memory")
             HStack(spacing: 14) {
                 RingGauge(
                     fraction: (percent ?? 0) / 100,
@@ -111,46 +144,18 @@ struct StatsView: View {
         }
     }
 
-    private func networkCard(_ history: ContainerStatsHistory) -> some View {
+    private func networkHalf(_ history: ContainerStatsHistory) -> some View {
         let inbound = history.series(\.networkInRate)
-        return StatCard(title: "Network", systemImage: "arrow.up.arrow.down", fillsHeight: true) {
-            VStack(alignment: .leading, spacing: 6) {
-                rateRow("In", systemImage: "arrow.down", color: StatsPalette.inbound, rate: latest?.networkInRate)
-                DotMatrixGraph(values: Self.scaled(inbound), color: StatsPalette.inbound)
-                rateRow("Out", systemImage: "arrow.up", color: StatsPalette.outbound, rate: latest?.networkOutRate)
-                if let totalIn = history.networkInTotal, let totalOut = history.networkOutTotal {
-                    HStack {
-                        Text("Total")
-                        Spacer()
-                        Text("\(StatsFormat.bytes(totalIn)) in · \(StatsFormat.bytes(totalOut)) out")
-                    }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-
-    private func diskCard(_ history: ContainerStatsHistory) -> some View {
-        // Bars are relative to the busiest moment of the last minute.
-        let reads = history.series(\.diskReadRate)
-        let writes = history.series(\.diskWriteRate)
-        let scale = max(reads.max() ?? 0, writes.max() ?? 0, 1)
-        let read = latest?.diskReadRate ?? 0
-        let write = latest?.diskWriteRate ?? 0
-        return StatCard(title: "Disk I/O", systemImage: "internaldrive", fillsHeight: true) {
-            VStack(alignment: .leading, spacing: 6) {
-                labeledRate("Read", rate: read)
-                CapsuleBar(fraction: read / scale, color: StatsPalette.inbound)
-                    .padding(.bottom, 4)
-                labeledRate("Write", rate: write)
-                CapsuleBar(fraction: write / scale, color: StatsPalette.outbound)
-                    .padding(.bottom, 4)
+        return VStack(alignment: .leading, spacing: 6) {
+            halfTitle("Network")
+            rateRow("In", systemImage: "arrow.down", color: StatsPalette.inbound, rate: latest?.networkInRate)
+            DotMatrixGraph(values: Self.scaled(inbound), color: StatsPalette.inbound)
+            rateRow("Out", systemImage: "arrow.up", color: StatsPalette.outbound, rate: latest?.networkOutRate)
+            if let totalIn = history.networkInTotal, let totalOut = history.networkOutTotal {
                 HStack {
-                    Label("Processes", systemImage: "square.stack.3d.up")
+                    Text("Total")
                     Spacer()
-                    Text(latest?.processCount.map(String.init) ?? "–")
-                        .monospacedDigit()
+                    Text("\(StatsFormat.bytes(totalIn)) in · \(StatsFormat.bytes(totalOut)) out")
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -158,7 +163,29 @@ struct StatsView: View {
         }
     }
 
+    private func diskHalf(_ history: ContainerStatsHistory) -> some View {
+        // Bars are relative to the busiest moment of the last minute.
+        let reads = history.series(\.diskReadRate)
+        let writes = history.series(\.diskWriteRate)
+        let scale = max(reads.max() ?? 0, writes.max() ?? 0, 1)
+        let read = latest?.diskReadRate ?? 0
+        let write = latest?.diskWriteRate ?? 0
+        return VStack(alignment: .leading, spacing: 6) {
+            halfTitle("Disk I/O")
+            labeledRate("Read", rate: read)
+            CapsuleBar(fraction: read / scale, color: StatsPalette.inbound)
+                .padding(.bottom, 4)
+            labeledRate("Write", rate: write)
+            CapsuleBar(fraction: write / scale, color: StatsPalette.outbound)
+        }
+    }
+
     // MARK: Helpers
+
+    private func halfTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.subheadline.weight(.medium))
+    }
 
     private func rateRow(_ title: String, systemImage: String, color: Color, rate: Double?) -> some View {
         HStack {
