@@ -100,7 +100,7 @@ struct StatsHistoryTests {
 
     @Test("Rates scale to the window's peak")
     func scaledRates() {
-        #expect(StatsView.scaled([0, 5, 10]) == [0, 50, 100])
-        #expect(StatsView.scaled([0, 0]) == [0, 0])
+        #expect(StatsView.scaledTogether([0, 5, 10], [0, 20]) == ([0, 25, 50], [0, 100]))
+        #expect(StatsView.scaledTogether([0, 0], [0]) == ([0, 0], [0]))
     }
 }

@@ -35,6 +35,8 @@ struct ContainerStatsHistory: Hashable, Sendable {
     private(set) var lastDiskWrite: UInt64?
     private(set) var networkInTotal: UInt64?
     private(set) var networkOutTotal: UInt64?
+    private(set) var diskReadTotal: UInt64?
+    private(set) var diskWriteTotal: UInt64?
 
     var latest: StatsSample? { samples.last }
 
@@ -76,6 +78,8 @@ struct ContainerStatsHistory: Hashable, Sendable {
         lastDiskWrite = stats.blockWriteBytes
         networkInTotal = stats.networkRxBytes
         networkOutTotal = stats.networkTxBytes
+        diskReadTotal = stats.blockReadBytes
+        diskWriteTotal = stats.blockWriteBytes
     }
 
     /// One value per sample, oldest first; missing values become 0.
