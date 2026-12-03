@@ -30,7 +30,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # project.yml's MARKETING_VERSION is the single source of the app's version, so
       # every CI build reports it. A release tag must match it (ignoring any
@@ -120,7 +120,7 @@ jobs:
           echo "artifact-name=${ARTIFACT_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.package.outputs.artifact-name }}
           path: ${{ steps.package.outputs.zip-name }}
