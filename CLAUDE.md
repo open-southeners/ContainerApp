@@ -97,8 +97,9 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
     call). Binary discovery: UserDefaults `containerCLIPath` override → init override →
     `/usr/local/bin` → `/opt/homebrew/bin` → `which`, cached in a `BinaryCache` actor keyed by the
     override string so editing Settings invalidates the cache.
-  - `MockContainerRuntime` — canned data; swap it into `ContainerAppApp` for UI work without a
-    live runtime.
+  - `MockContainerRuntime` — canned data with time-based stats; Debug builds launched with
+    `CONTAINER_APP_DEMO=1` use it (and a separate Compose store) instead of the real runtime, for
+    UI work and README screenshots without exposing real container names.
 - **`ProcessRunner`** (`Runtime/ProcessRunner.swift`) — wraps `Foundation.Process`. Reads stdout
   and stderr concurrently on background threads (so a chatty process can't deadlock on a full
   pipe buffer) and sets stdin to `/dev/null` so interactive CLI prompts fail fast instead of

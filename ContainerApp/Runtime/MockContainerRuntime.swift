@@ -364,41 +364,75 @@ final class MockContainerRuntime: ContainerRuntime {
         return String(data: data, encoding: .utf8) ?? "{}"
     }
 
-    private static let fakeStats: [ContainerStats] = [
-        ContainerStats(
-            id: "a1b2c3d4e5f6",
-            name: "web",
-            cpuPercent: 0.4,
-            cpuUsageUsec: nil,
-            memoryUsageBytes: 24_900_000,
-            memoryLimitBytes: 2_147_483_648,
-            memoryText: "24.3 MB / 2.0 GB",
-            networkText: "1.2 MB / 300 KB",
-            blockIOText: "0 B / 0 B"
-        ),
-        ContainerStats(
-            id: "b2c3d4e5f6a1",
-            name: "postgres",
-            cpuPercent: 1.2,
-            cpuUsageUsec: nil,
-            memoryUsageBytes: 536_870_912,
-            memoryLimitBytes: 4_294_967_296,
-            memoryText: "512.0 MB / 4.0 GB",
-            networkText: "4.5 MB / 1.1 MB",
-            blockIOText: "88 MB / 12 MB"
-        ),
-        ContainerStats(
-            id: "c3d4e5f6a1b2",
-            name: "redis",
-            cpuPercent: 0.1,
-            cpuUsageUsec: nil,
-            memoryUsageBytes: 9_100_000,
-            memoryLimitBytes: 2_147_483_648,
-            memoryText: "8.7 MB / 2.0 GB",
-            networkText: "220 KB / 85 KB",
-            blockIOText: "0 B / 0 B"
-        ),
-    ]
+    /// When this mock started, so its cumulative counters begin as if the containers
+    /// had been up for an hour.
+    private static let startDate = Date().addingTimeInterval(-3600)
+
+    /// Stats with cumulative counters that grow at a gently varying rate, so CPU,
+    /// network and disk graphs move like a real system's.
+    private static var fakeStats: [ContainerStats] {
+        let t = Date().timeIntervalSince(startDate)
+        /// The integral of `base + swing·cos(2πt/period)`: always growing while base > swing.
+        func total(_ base: Double, _ swing: Double, _ period: Double) -> Double {
+            base * t + swing * period / (2 * .pi) * sin(2 * .pi * t / period)
+        }
+        func usec(_ cores: Double, _ swing: Double, _ period: Double) -> Int64 {
+            Int64(total(cores, swing, period) * 1_000_000)
+        }
+        func bytes(_ perSecond: Double, _ swing: Double, _ period: Double) -> UInt64 {
+            UInt64(max(0, total(perSecond, swing, period)))
+        }
+        return [
+            ContainerStats(
+                id: "a1b2c3d4e5f6",
+                name: "web",
+                cpuPercent: nil,
+                cpuUsageUsec: usec(0.12, 0.08, 18),
+                memoryUsageBytes: 24_900_000,
+                memoryLimitBytes: 2_147_483_648,
+                memoryText: "24.3 MB / 2.0 GB",
+                networkText: "1.2 MB / 300 KB",
+                blockIOText: "0 B / 0 B",
+                networkRxBytes: bytes(42_000, 30_000, 14),
+                networkTxBytes: bytes(180_000, 120_000, 14),
+                blockReadBytes: bytes(2_000, 1_500, 25),
+                blockWriteBytes: bytes(800, 600, 25),
+                processCount: 5
+            ),
+            ContainerStats(
+                id: "b2c3d4e5f6a1",
+                name: "postgres",
+                cpuPercent: nil,
+                cpuUsageUsec: usec(0.45, 0.3, 30),
+                memoryUsageBytes: 536_870_912,
+                memoryLimitBytes: 4_294_967_296,
+                memoryText: "512.0 MB / 4.0 GB",
+                networkText: "4.5 MB / 1.1 MB",
+                blockIOText: "88 MB / 12 MB",
+                networkRxBytes: bytes(95_000, 60_000, 22),
+                networkTxBytes: bytes(60_000, 40_000, 22),
+                blockReadBytes: bytes(350_000, 250_000, 16),
+                blockWriteBytes: bytes(520_000, 400_000, 11),
+                processCount: 11
+            ),
+            ContainerStats(
+                id: "c3d4e5f6a1b2",
+                name: "redis",
+                cpuPercent: nil,
+                cpuUsageUsec: usec(0.05, 0.03, 12),
+                memoryUsageBytes: 9_100_000,
+                memoryLimitBytes: 2_147_483_648,
+                memoryText: "8.7 MB / 2.0 GB",
+                networkText: "220 KB / 85 KB",
+                blockIOText: "0 B / 0 B",
+                networkRxBytes: bytes(12_000, 8_000, 9),
+                networkTxBytes: bytes(9_000, 6_000, 9),
+                blockReadBytes: 0,
+                blockWriteBytes: bytes(300, 200, 40),
+                processCount: 4
+            ),
+        ]
+    }
 
     // MARK: ContainerRuntime
 

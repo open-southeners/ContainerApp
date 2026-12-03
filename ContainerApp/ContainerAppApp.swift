@@ -7,11 +7,28 @@ struct ContainerAppApp: App {
     @State private var model: ContainersViewModel
 
     init() {
-        let model = ContainersViewModel(
-            runtime: ContainerAPIRuntime(),
-            composeRuntime: ContainerComposeCLIRuntime(),
-            composeStore: ComposeProjectStore()
-        )
+        let model: ContainersViewModel
+        #if DEBUG
+        // `CONTAINER_APP_DEMO=1` runs a debug build on the mock runtime's canned
+        // containers and images, e.g. for screenshots that show no real names.
+        let demo = ProcessInfo.processInfo.environment["CONTAINER_APP_DEMO"] == "1"
+        #else
+        let demo = false
+        #endif
+        if demo {
+            let mock = MockContainerRuntime()
+            model = ContainersViewModel(
+                runtime: mock,
+                composeRuntime: MockComposeRuntime(containerRuntime: mock),
+                composeStore: ComposeProjectStore(defaults: UserDefaults(suiteName: "ContainerAppDemo") ?? .standard)
+            )
+        } else {
+            model = ContainersViewModel(
+                runtime: ContainerAPIRuntime(),
+                composeRuntime: ContainerComposeCLIRuntime(),
+                composeStore: ComposeProjectStore()
+            )
+        }
         // Keeps the menu bar readout and the stats graphs live with no window open.
         // Not while hosting unit tests, which build their own view models.
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
