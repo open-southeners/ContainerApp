@@ -2,6 +2,15 @@ name: ContainerApp
 
 options:
   bundleIdPrefix: com.opensoutheners
+  # Package versions are pinned in the committed Package.resolved (see
+  # scripts/update-packages.sh); put them where Xcode reads them.
+  postGenCommand: mkdir -p ContainerApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm && cp Package.resolved ContainerApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+
+settings:
+  base:
+    # Apple's container runtime only runs on Apple silicon, so nothing (the app or its
+    # packages) is built for Intel.
+    ARCHS: arm64
 
 packages:
   Yams:

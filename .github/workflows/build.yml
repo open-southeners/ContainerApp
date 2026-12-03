@@ -45,6 +45,17 @@ jobs:
     name: Build
     runs-on: macos-26
 
+    env:
+      # Fixed, cacheable build locations; only the pinned package versions (no network
+      # resolution); arm64 only, packages included (container needs Apple silicon); no
+      # index store, which nothing in CI reads.
+      XCODEBUILD_FLAGS: >-
+        -derivedDataPath build/DerivedData
+        -clonedSourcePackagesDirPath build/SourcePackages
+        -disableAutomaticPackageResolution
+        ARCHS=arm64
+        COMPILER_INDEX_STORE_ENABLE=NO
+
     outputs:
       artifact-name: ${{ steps.package.outputs.artifact-name }}
 
@@ -83,25 +94,50 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      # DerivedData and the package checkouts live at fixed paths inside the workspace, so
+      # a cached copy is valid on the next run: only the app's own sources rebuild. The key
+      # changes with Xcode and with the pinned package versions; within one, the newest
+      # cache from main is restored and every main build saves a fresh one.
+      - name: Compute cache key
+        id: cache-key
+        shell: bash
+        run: |
+          set -euo pipefail
+          XCODE="$(xcodebuild -version | tr '\n' ' ' | shasum | cut -c1-12)"
+          echo "prefix=xcode-${RUNNER_OS}-${RUNNER_ARCH}-${XCODE}-${{ hashFiles('Package.resolved') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore build cache
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            build/DerivedData
+            build/SourcePackages
+          key: ${{ steps.cache-key.outputs.prefix }}-${{ github.sha }}
+          restore-keys: |
+            ${{ steps.cache-key.outputs.prefix }}-
+
       - name: Test
         run: |
           xcodebuild \
             -scheme ContainerApp \
             -destination 'platform=macOS,arch=arm64' \
+            ${XCODEBUILD_FLAGS} \
             test
 
-      # Packages are resolved fresh here, so check that the bundled licenses match what
-      # was actually resolved. Fails release builds; only warns on branch/PR builds.
+      # Check that the bundled licenses match the pinned packages. Fails release builds;
+      # only warns on branch/PR builds.
       - name: Check third-party notices
         shell: bash
         env:
           VERSION: ${{ inputs.version }}
+          SOURCE_PACKAGES_DIR: build/SourcePackages
         run: |
           set -euo pipefail
           python3 scripts/generate-third-party-notices.py
           if ! git diff --quiet -- ContainerApp/Resources/ThirdPartyNotices.txt; then
             git diff --stat -- ContainerApp/Resources/ThirdPartyNotices.txt
-            MESSAGE="ThirdPartyNotices.txt is out of date with the resolved packages. Run scripts/generate-third-party-notices.py and commit the result."
+            MESSAGE="ThirdPartyNotices.txt doesn't match Package.resolved. Run scripts/update-packages.sh (or scripts/generate-third-party-notices.py) and commit the result."
             if [[ -n "${VERSION}" ]]; then
               echo "::error::${MESSAGE}"
               exit 1
@@ -109,16 +145,31 @@ jobs:
             echo "::warning::${MESSAGE}"
           fi
 
-      - name: Archive
+      # A plain Release build rather than `xcodebuild archive`: it yields the same app
+      # (stripped the same way), but reuses the cached build where archive starts over.
+      - name: Build Release
         shell: bash
         run: |
           set -euo pipefail
           xcodebuild \
             -scheme ContainerApp \
             -configuration Release \
-            -archivePath build/ContainerApp.xcarchive \
             -destination 'generic/platform=macOS' \
-            archive
+            ${XCODEBUILD_FLAGS} \
+            DEPLOYMENT_POSTPROCESSING=YES \
+            build
+          # Sign and zip a copy, so the cached build folder is left as Xcode made it.
+          rm -rf build/Container.app
+          ditto build/DerivedData/Build/Products/Release/Container.app build/Container.app
+
+      - name: Save build cache
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/DerivedData
+            build/SourcePackages
+          key: ${{ steps.cache-key.outputs.prefix }}-${{ github.sha }}
 
       # Release builds are signed with Developer ID, notarized and stapled, so Gatekeeper
       # opens them without a warning. Branch and pull request builds stay ad-hoc signed.
@@ -163,10 +214,9 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
-          APP_PATH="build/ContainerApp.xcarchive/Products/Applications/Container.app"
+          APP_PATH="build/Container.app"
           if [ ! -d "${APP_PATH}" ]; then
-            echo "::error::Archived app not found at ${APP_PATH}"
-            ls -la build/ContainerApp.xcarchive/Products/Applications/ || true
+            echo "::error::Built app not found at ${APP_PATH}"
             exit 1
           fi
           ZIP_NAME="ContainerApp${VERSION:+-${VERSION}}.zip"

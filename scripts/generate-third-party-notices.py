@@ -19,6 +19,7 @@ upstream at the vendored revision.
 
 import base64
 import json
+import os
 import re
 import subprocess
 import sys
@@ -38,7 +39,13 @@ LICENSE_OVERRIDES = {"zstd": "LICENSE"}
 
 
 def checkouts_dir() -> Path:
-    """The SourcePackages/checkouts folder of the project's DerivedData."""
+    """The SourcePackages/checkouts folder: `$SOURCE_PACKAGES_DIR/checkouts` when set (CI
+    clones packages to a fixed, cached folder), else the project's DerivedData."""
+    if override := os.environ.get("SOURCE_PACKAGES_DIR"):
+        checkouts = Path(override) / "checkouts"
+        if not checkouts.is_dir():
+            sys.exit(f"error: {checkouts} not found")
+        return checkouts
     settings = subprocess.run(
         ["xcodebuild", "-scheme", "ContainerApp", "-showBuildSettings"],
         cwd=ROOT, capture_output=True, text=True, check=True,
