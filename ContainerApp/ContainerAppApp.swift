@@ -37,6 +37,10 @@ struct ContainerAppApp: App {
         .defaultSize(width: 1100, height: 720)
         .commands {
             CommandGroup(replacing: .appInfo) { AboutCommand() }
+            CommandGroup(after: .textEditing) {
+                Button("Find") { model.requestSearchFocus() }
+                    .keyboardShortcut("f")
+            }
         }
 
         Window("About Container", id: AboutView.windowID) {

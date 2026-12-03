@@ -7,24 +7,37 @@ import SwiftUI
 /// detail panel, also gated.
 struct ContainerContentView: View {
     @Environment(ContainersViewModel.self) private var model
+    @FocusState private var isSearchFocused: Bool
 
     var body: some View {
+        sections
+            .onChange(of: model.searchFocusRequest) { isSearchFocused = true }
+    }
+
+    @ViewBuilder
+    private var sections: some View {
         @Bindable var model = model
         switch model.sidebarSelection {
         case .images:
             SystemStatusGate {
                 ImagesView()
             }
+            .searchable(text: $model.imageSearchText, placement: .toolbar, prompt: "Search Images")
+            .searchFocused($isSearchFocused)
         case .compose:
             SystemStatusGate {
                 ComposeProjectsView()
             }
+            .searchable(text: $model.composeSearchText, placement: .toolbar, prompt: "Search Projects")
+            .searchFocused($isSearchFocused)
         case .settings:
             SettingsView()
         default:
             SystemStatusGate {
                 containerListContent(model: model)
             }
+            .searchable(text: $model.containerSearchText, placement: .toolbar, prompt: "Search Containers")
+            .searchFocused($isSearchFocused)
         }
     }
 
@@ -49,7 +62,10 @@ struct ContainerContentView: View {
                     }
                 }
 
-                if model.filteredContainers.isEmpty {
+                if model.filteredContainers.isEmpty, !model.containerSearchText.isEmpty {
+                    ContentUnavailableView.search(text: model.containerSearchText)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if model.filteredContainers.isEmpty {
                     EmptyStateView(
                         title: "No Containers",
                         systemImage: "shippingbox",

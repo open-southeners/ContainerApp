@@ -104,6 +104,12 @@ struct ComposeProjectsView: View {
                     .safeAreaInset(edge: .bottom) {
                         addProjectButton
                     }
+                } else if model.composeProjectRows.isEmpty {
+                    ContentUnavailableView.search(text: model.composeSearchText)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .safeAreaInset(edge: .bottom) {
+                            addProjectButton
+                        }
                 } else {
                     Table(model.composeProjectRows, selection: $model.selectedComposeProjectID, sortOrder: $model.composeSortOrder) {
                         // Status: aggregate dot/icon for the project.

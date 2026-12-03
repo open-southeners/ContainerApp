@@ -224,6 +224,26 @@ final class ContainersViewModel {
         return composeProjects.first { $0.id == selectedComposeProjectID }
     }
 
+    /// What's typed in the toolbar search field, one per kind of list, so a search
+    /// on one page doesn't hide rows on another. All, Running and Stopped share one.
+    var containerSearchText = ""
+    var imageSearchText = ""
+    var composeSearchText = ""
+    /// Bumped by Edit → Find (⌘F); the dashboard focuses its search field on each change.
+    private(set) var searchFocusRequest = 0
+
+    func requestSearchFocus() {
+        searchFocusRequest += 1
+    }
+
+    /// Whether any of `fields` contains `query`, ignoring case and accents. An empty
+    /// query matches everything.
+    nonisolated static func matchesSearch(_ query: String, _ fields: String?...) -> Bool {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return true }
+        return fields.contains { $0?.localizedStandardContains(query) == true }
+    }
+
     var filteredContainers: [ContainerSummary] {
         let filtered: [ContainerSummary]
         switch sidebarSelection {
@@ -236,7 +256,8 @@ final class ContainersViewModel {
         case .images, .compose, .settings:
             return []
         }
-        return containerSortOrder.isEmpty ? filtered : filtered.sorted(using: containerSortOrder)
+        let searched = filtered.filter { Self.matchesSearch(containerSearchText, $0.name, $0.image) }
+        return containerSortOrder.isEmpty ? searched : searched.sorted(using: containerSortOrder)
     }
 
     // MARK: Methods
@@ -635,14 +656,19 @@ final class ContainersViewModel {
     /// Computed as a convenience over `detectDuplicateProjectNames` so that SwiftUI
     /// views can read it as a plain property with no extra bookkeeping.
     /// `images` in the order chosen by clicking the images table headers.
+    /// The images matching the search, in the order chosen by clicking the headers.
     var sortedImages: [ImageSummary] {
-        imageSortOrder.isEmpty ? images : images.sorted(using: imageSortOrder)
+        let searched = images.filter { Self.matchesSearch(imageSearchText, $0.displayName, $0.reference) }
+        return imageSortOrder.isEmpty ? searched : searched.sorted(using: imageSortOrder)
     }
 
     /// Compose projects as table rows, in the order chosen by clicking the headers.
     var composeProjectRows: [ComposeProjectRow] {
         let duplicates = duplicateProjectNames
-        let rows = composeProjects.map { project in
+        let matching = composeProjects.filter {
+            Self.matchesSearch(composeSearchText, $0.displayName, $0.projectName)
+        }
+        let rows = matching.map { project in
             let statuses = project.isMissing
                 ? []
                 : Self.serviceStatuses(for: project, containers: containers)

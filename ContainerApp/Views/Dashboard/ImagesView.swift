@@ -64,6 +64,9 @@ struct ImagesView: View {
                         description: "No container images are available locally."
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if model.sortedImages.isEmpty {
+                    ContentUnavailableView.search(text: model.imageSearchText)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollViewReader { proxy in
                     Table(model.sortedImages, selection: $model.selectedImageID, sortOrder: $model.imageSortOrder) {
