@@ -153,6 +153,15 @@ final class ContainerSystemCLI: Sendable {
         )
     }
 
+    // MARK: - Version
+
+    /// The CLI's version from `container --version`, or nil when it isn't installed
+    /// or doesn't answer.
+    func cliVersion() async -> String? {
+        guard let result = try? await run(["--version"]), result.exitCode == 0 else { return nil }
+        return VersionParsing.version(fromVersionOutput: result.stdout)
+    }
+
     // MARK: - System lifecycle
 
     /// `container system start`

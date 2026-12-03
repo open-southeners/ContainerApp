@@ -126,6 +126,7 @@ private struct LicensesSection: View {
 
     var body: some View {
         Section {
+            AboutCommand()
             Button("Open Source Licenses") {
                 if let noticesURL { NSWorkspace.shared.open(noticesURL) }
             }

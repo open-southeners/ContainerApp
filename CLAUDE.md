@@ -120,6 +120,13 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   `updateSystemSettings(_:)` edits the file line by line with `TOMLPatcher` (one `key = value` per
   `[table]`, everything else kept), then loads the result with `ConfigurationLoader` and refuses to
   save unless every edit reads back. Sliders are capped at the host's cores and memory.
+- **About window** (`Views/About/AboutView.swift`) replaces the standard About panel via
+  `CommandGroup(replacing: .appInfo)`. `componentVersions()` never throws: services from the
+  health ping, CLI from `container --version` (the discovered binary, which may differ from the
+  one on `PATH`), containerization and builder from the running config's `vminit` / builder
+  image tags, kernel from the default kernel's symlink target. The linked library versions are
+  read from the bundled `ThirdPartyNotices.txt`, which `ComponentVersionsTests` checks against
+  the `project.yml` pin.
 - **Model mapping** (`Runtime/ContainerAPIModels.swift`) — extensions mapping the library's
   `ManagedContainer` / `ContainerResource.ContainerStats` / `ImageResource` to the flat UI models.
   The app's own `ContainerStats` collides with the library's name: qualify as

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **About Container** window, from the app menu or Settings: the app's version plus the version of each part of the container system it works with — the container services, the `container` CLI, containerization, the Linux kernel, the image builder and `container-compose` — and the container client built into the app. Parts that can't be read show as "Not running" or "Not installed". **Copy Versions** copies them all as text for bug reports, and there are links to the release notes, acknowledgments and GitHub.
 - **Container System settings** in Settings: the container system's own defaults from its `config.toml`. CPUs and memory for new containers, the image builder and `container machine` can be set with sliders up to this Mac's cores and memory. Rosetta for builds, nested virtualization and the machines' home-folder access are switches. The DNS, registry and network defaults are shown. Changes are saved to `~/.config/container/config.toml`, keeping the rest of the file, and a prompt offers to restart the container system so they apply.
 
 ### Changed

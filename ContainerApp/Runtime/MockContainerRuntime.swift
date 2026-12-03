@@ -477,6 +477,13 @@ final class MockContainerRuntime: ContainerRuntime {
         // No-op in mock
     }
 
+    func componentVersions() async -> ContainerComponentVersions {
+        ContainerComponentVersions(
+            services: "1.7.1", cli: "1.7.1", containerization: "0.54.0",
+            kernel: "6.18.15-186", builder: "0.13.3"
+        )
+    }
+
     // MARK: - Image management
 
     func listImages() async throws -> [ImageSummary] {

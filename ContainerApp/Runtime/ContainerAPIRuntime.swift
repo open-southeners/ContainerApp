@@ -329,6 +329,28 @@ final class ContainerAPIRuntime: ContainerRuntime {
         }
     }
 
+    /// Like `container system version`, plus the parts the running system uses: the
+    /// init image (`vminit`, tagged with its containerization version), the builder
+    /// image and the default kernel.
+    func componentVersions() async -> ContainerComponentVersions {
+        async let cli = systemCLI.cliVersion()
+        var versions = ContainerComponentVersions()
+        if let health = try? await ClientHealthCheck.ping(timeout: .seconds(5)) {
+            versions.services = health.apiServerVersion
+            if let config = try? await systemConfig() {
+                versions.containerization = VersionParsing.tag(ofImageReference: config.vminit.image)
+                versions.builder = VersionParsing.tag(ofImageReference: config.build.image)
+            }
+            if let kernel = try? await ClientKernel.getDefaultKernel(for: .current) {
+                // The default kernel is a symlink to the versioned file.
+                let file = kernel.path.resolvingSymlinksInPath().lastPathComponent
+                versions.kernel = VersionParsing.kernelVersion(fromFileName: file)
+            }
+        }
+        versions.cli = await cli
+        return versions
+    }
+
     func systemSettings() async throws -> ContainerSystemSettings {
         try await request {
             let files = try await settingsFiles()

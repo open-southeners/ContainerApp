@@ -147,6 +147,12 @@ final class ContainersViewModel {
     /// `"container-compose version 0.12.0"`. Set alongside `composeAvailable`.
     var composeVersion: String?
 
+    /// Versions shown in the About window, loaded by `loadAboutVersions()`.
+    var componentVersions: ContainerComponentVersions?
+    /// `container-compose`'s version number, read for the About window; nil when it
+    /// isn't installed.
+    var aboutComposeVersion: String?
+
     /// Project ids with an in-flight up/down/build action.
     var busyComposeProjects: Set<String> = []
 
@@ -340,6 +346,15 @@ final class ContainersViewModel {
         }
 
         return .success((projects, versionString))
+    }
+
+    /// Reads every component's version for the About window. Never fails: a part
+    /// that can't be read shows as unavailable.
+    func loadAboutVersions() async {
+        async let versions = runtime.componentVersions()
+        async let compose = composeRuntime.version()
+        aboutComposeVersion = await compose.flatMap(VersionParsing.version(fromVersionOutput:))
+        componentVersions = await versions
     }
 
     /// Starts polling the container list and stats every `livePollInterval` for the

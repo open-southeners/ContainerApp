@@ -253,6 +253,10 @@ private final class FailingStopMockRuntime: ContainerRuntime {
         try await inner.updateSystemSettings(edits)
     }
 
+    func componentVersions() async -> ContainerComponentVersions {
+        await inner.componentVersions()
+    }
+
     func listImages() async throws -> [ImageSummary] {
         try await inner.listImages()
     }

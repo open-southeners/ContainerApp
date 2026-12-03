@@ -35,5 +35,17 @@ struct ContainerAppApp: App {
                 .environment(model)
         }
         .defaultSize(width: 1100, height: 720)
+        .commands {
+            CommandGroup(replacing: .appInfo) { AboutCommand() }
+        }
+
+        Window("About Container", id: AboutView.windowID) {
+            AboutView()
+                .environment(model)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+        .restorationBehavior(.disabled)
+        .defaultPosition(.center)
     }
 }

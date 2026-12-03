@@ -22,6 +22,9 @@ protocol ContainerRuntime: Sendable {
     /// Writes `edits` to the user's `config.toml`, keeping the rest of the file. They
     /// apply when the container system next starts.
     func updateSystemSettings(_ edits: [SystemSettingEdit]) async throws
+    /// Versions of the installed container system's parts. Never throws: a part
+    /// that can't be read (system stopped, not installed) is left nil.
+    func componentVersions() async -> ContainerComponentVersions
 
     // MARK: - Image management
 
