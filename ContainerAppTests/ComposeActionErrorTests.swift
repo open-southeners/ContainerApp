@@ -200,7 +200,7 @@ private final class FailingStopMockRuntime: ContainerRuntime {
         try await inner.listContainers()
     }
 
-    func inspect(id: String) async throws -> String {
+    func inspect(id: String) async throws -> ContainerInspection {
         try await inner.inspect(id: id)
     }
 

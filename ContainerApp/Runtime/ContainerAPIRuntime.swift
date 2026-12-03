@@ -171,10 +171,15 @@ final class ContainerAPIRuntime: ContainerRuntime {
         }
     }
 
-    /// The container rendered as `container inspect <id>` prints it.
-    func inspect(id: String) async throws -> String {
+    /// The container rendered as `container inspect <id>` prints it, plus the same
+    /// data mapped for the Overview tab.
+    func inspect(id: String) async throws -> ContainerInspection {
         try await request(id: id) {
-            try renderInspectJSON([ManagedContainer(try await snapshot(id: id))])
+            let container = ManagedContainer(try await snapshot(id: id))
+            return ContainerInspection(
+                json: try renderInspectJSON([container]),
+                details: container.toContainerDetails()
+            )
         }
     }
 

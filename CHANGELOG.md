@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Container Overview** now shows everything `container inspect` reports, in sections: image digest and platform, process (command, working directory, user), resources, each network's addresses, DNS and ports, mounts, labels and runtime options. It replaces the Inspect tab; **Copy JSON** on the Overview still copies the raw inspect JSON.
+- New **Environment** view lists a container's environment variables in a sortable Name/Value table, with a Copy button for `NAME=value` lines.
+- The container detail panel's tabs are now buttons in its header (Overview, Environment, Logs, Stats), next to the Shell, Start/Stop, Kill and Delete actions; they shrink to icons with tooltips when the window is narrow.
+
 ### Fixed
 
 - Clicking a column header in the Containers, Images and Compose tables now sorts by that column; click it again to reverse the order. CPU, Memory and Size sort by value, and the Compose Status and Services columns sort by how many services are running.

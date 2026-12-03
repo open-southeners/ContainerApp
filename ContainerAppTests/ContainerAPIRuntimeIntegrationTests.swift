@@ -102,7 +102,7 @@ struct ContainerAPIRuntimeIntegrationTests {
 
         // --- 3. inspect(id:) returns a string containing the container name ---
         let inspectOutput = try await runtime.inspect(id: name)
-        #expect(inspectOutput.contains(name),
+        #expect(inspectOutput.json.contains(name),
                 "inspect output should contain the container name '\(name)'")
 
         // --- 3b. stats(id:) for this container and as part of the running set ---

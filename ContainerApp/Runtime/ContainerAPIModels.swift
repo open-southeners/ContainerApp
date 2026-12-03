@@ -44,20 +44,7 @@ extension ManagedContainer {
             ? nil
             : ([process.executable] + process.arguments).joined(separator: " ")
 
-        // Ports: map each entry to "hostPort->containerPort/proto"; omit "0.0.0.0:" prefix
-        // for brevity; include the host address for all other bind addresses.
-        let ports: String?
-        if configuration.publishedPorts.isEmpty {
-            ports = nil
-        } else {
-            ports = configuration.publishedPorts.map { entry in
-                let address = "\(entry.hostAddress)"
-                let hostPrefix = address.isEmpty || address == "0.0.0.0"
-                    ? "\(entry.hostPort)"
-                    : "\(address):\(entry.hostPort)"
-                return "\(hostPrefix)->\(entry.containerPort)/\(entry.proto.rawValue)"
-            }.joined(separator: ", ")
-        }
+        let ports = formattedPorts.isEmpty ? nil : formattedPorts.joined(separator: ", ")
 
         return ContainerSummary(
             id: id,
@@ -72,6 +59,121 @@ extension ManagedContainer {
             cpuText: nil,       // Filled from stats by the view model later
             memoryText: nil,    // Filled from stats by the view model later
             imageReference: rawReference.isEmpty ? nil : rawReference
+        )
+    }
+}
+
+// MARK: - Mapping: ManagedContainer → ContainerDetails
+
+extension ManagedContainer {
+    /// Published ports as "hostPort->containerPort/proto"; the host address is
+    /// omitted for "0.0.0.0" and included for any other bind address.
+    var formattedPorts: [String] {
+        configuration.publishedPorts.map { entry in
+            let address = "\(entry.hostAddress)"
+            let hostPrefix = address.isEmpty || address == "0.0.0.0"
+                ? "\(entry.hostPort)"
+                : "\(address):\(entry.hostPort)"
+            return "\(hostPrefix)->\(entry.containerPort)/\(entry.proto.rawValue)"
+        }
+    }
+
+    func toContainerDetails() -> ContainerDetails {
+        let config = configuration
+        let process = config.initProcess
+
+        var platform = "\(config.platform.os)/\(config.platform.architecture)"
+        if let variant = config.platform.variant, !variant.isEmpty {
+            platform += "/\(variant)"
+        }
+
+        // Configured networks, with live addresses from the runtime status when running.
+        let attachments = Dictionary(
+            status.networks.map { ($0.network, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        var networks = config.networks.map { network in
+            var entry = ContainerDetails.Network(name: network.network, hostname: network.options.hostname)
+            entry.macAddress = network.options.macAddress.map { "\($0)" }
+            entry.mtu = network.options.mtu
+            if let attachment = attachments[network.network] {
+                entry.ipv4Address = "\(attachment.ipv4Address)"
+                entry.ipv4Gateway = "\(attachment.ipv4Gateway)"
+                entry.ipv6Address = attachment.ipv6Address.map { "\($0)" }
+                entry.macAddress = attachment.macAddress.map { "\($0)" } ?? entry.macAddress
+                entry.mtu = attachment.mtu ?? entry.mtu
+            }
+            return entry
+        }
+        // Attachments the configuration doesn't list (shouldn't happen, but don't hide them).
+        let configured = Set(config.networks.map(\.network))
+        for attachment in status.networks where !configured.contains(attachment.network) {
+            networks.append(ContainerDetails.Network(
+                name: attachment.network,
+                hostname: attachment.hostname,
+                ipv4Address: "\(attachment.ipv4Address)",
+                ipv4Gateway: "\(attachment.ipv4Gateway)",
+                ipv6Address: attachment.ipv6Address.map { "\($0)" },
+                macAddress: attachment.macAddress.map { "\($0)" },
+                mtu: attachment.mtu
+            ))
+        }
+
+        let mounts = config.mounts.map { mount in
+            let kind: String
+            switch mount.type {
+            case .volume: kind = "volume"
+            case .virtiofs: kind = "bind"
+            case .tmpfs: kind = "tmpfs"
+            case .block: kind = "block"
+            }
+            return ContainerDetails.Mount(
+                kind: kind,
+                source: mount.volumeName ?? mount.source,
+                destination: mount.destination,
+                options: mount.options
+            )
+        }
+
+        let dns = config.dns.map {
+            ContainerDetails.DNS(
+                nameservers: $0.nameservers,
+                domain: $0.domain,
+                searchDomains: $0.searchDomains,
+                options: $0.options
+            )
+        }
+
+        return ContainerDetails(
+            imageReference: config.image.reference,
+            imageDigest: config.image.digest,
+            platform: platform,
+            runtimeHandler: config.runtimeHandler,
+            executable: process.executable,
+            arguments: process.arguments,
+            workingDirectory: process.workingDirectory,
+            user: process.user.description,
+            terminal: process.terminal,
+            stopSignal: config.stopSignal,
+            environment: ContainerDetails.keyValues(fromEnvironment: process.environment),
+            cpus: config.resources.cpus,
+            memoryBytes: config.resources.memoryInBytes,
+            storageBytes: config.resources.storage,
+            networks: networks,
+            dns: dns,
+            publishedPorts: formattedPorts,
+            publishedSockets: config.publishedSockets.map { "\($0.hostPath) -> \($0.containerPath)" },
+            mounts: mounts,
+            readOnlyRootFilesystem: config.readOnly,
+            labels: config.labels
+                .map { ContainerDetails.KeyValue(key: $0.key, value: $0.value) }
+                .sorted { $0.key < $1.key },
+            rosetta: config.rosetta,
+            ssh: config.ssh,
+            virtualization: config.virtualization,
+            useInit: config.useInit,
+            capabilitiesAdded: config.capAdd,
+            capabilitiesDropped: config.capDrop
         )
     }
 }

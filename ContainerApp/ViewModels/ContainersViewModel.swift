@@ -34,18 +34,28 @@ enum SidebarSection: String, CaseIterable, Hashable {
     }
 }
 
+/// The views of the container detail panel, shown as buttons in its header.
 enum ContainerDetailTab: String, CaseIterable, Hashable {
     case overview
+    case environment
     case logs
-    case inspect
     case stats
 
     var displayName: String {
         switch self {
-        case .overview: return "Overview"
-        case .logs:     return "Logs"
-        case .inspect:  return "Inspect"
-        case .stats:    return "Stats"
+        case .overview:    return "Overview"
+        case .environment: return "Environment"
+        case .logs:        return "Logs"
+        case .stats:       return "Stats"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .overview:    return "info.circle"
+        case .environment: return "list.bullet.rectangle"
+        case .logs:        return "doc.text"
+        case .stats:       return "chart.xyaxis.line"
         }
     }
 }
@@ -60,11 +70,11 @@ final class ContainersViewModel {
     var selectedContainerID: String? {
         didSet {
             // Clear stale per-container text whenever the selection changes so the
-            // detail panel never shows logs/inspect JSON from the previously-selected
+            // detail panel never shows logs or details from the previously-selected
             // container (same pattern as `selectedImageID`).
             if selectedContainerID != oldValue {
                 logsText = ""
-                inspectText = ""
+                inspection = nil
             }
         }
     }
@@ -78,7 +88,9 @@ final class ContainersViewModel {
     var composeSortOrder: [KeyPathComparator<ComposeProjectRow>] = []
     var detailTab: ContainerDetailTab = .overview
     var logsText: String = ""
-    var inspectText: String = ""
+    /// `inspect` result for the selected container: the Overview tab's details and
+    /// the JSON Copy JSON copies. `nil` until loaded.
+    var inspection: ContainerInspection?
     var systemStatus: ContainerSystemStatus = .unknown("Not checked")
     var isLoading: Bool = false
     var errorMessage: String?
@@ -614,7 +626,10 @@ final class ContainersViewModel {
 
     func inspect(_ container: ContainerSummary) async {
         do {
-            inspectText = try await runtime.inspect(id: container.id)
+            let result = try await runtime.inspect(id: container.id)
+            // The selection may have moved on while this was in flight.
+            guard selectedContainerID == container.id else { return }
+            inspection = result
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription

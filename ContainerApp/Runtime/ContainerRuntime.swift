@@ -2,7 +2,8 @@
 /// All methods are async throws so the caller never blocks the main actor.
 protocol ContainerRuntime: Sendable {
     func listContainers() async throws -> [ContainerSummary]
-    func inspect(id: String) async throws -> String
+    /// `container inspect <id>`: its JSON plus the same data as display values.
+    func inspect(id: String) async throws -> ContainerInspection
     func logs(id: String, lines: Int) async throws -> String
     func stats(id: String?) async throws -> [ContainerStats]
     /// Starts a stopped/created/exited container (`container start <id>`).

@@ -297,6 +297,56 @@ final class MockContainerRuntime: ContainerRuntime {
         return String(data: data, encoding: .utf8) ?? "{}"
     }
 
+    private static func fakeDetails(for container: ContainerSummary) -> ContainerDetails {
+        let running = container.state == .running
+        let parts = (container.command ?? "").split(separator: " ").map(String.init)
+        return ContainerDetails(
+            imageReference: container.imageReference ?? "docker.io/library/\(container.image)",
+            imageDigest: "sha256:a2d49ea686c2adfe3c992e47dc3b5e7fa6e6b5055609400dc2ac0b2b4a4e7a10",
+            platform: "linux/arm64/v8",
+            runtimeHandler: "container-runtime-linux",
+            executable: parts.first ?? "",
+            arguments: Array(parts.dropFirst()),
+            workingDirectory: "/",
+            user: "0:0",
+            terminal: false,
+            stopSignal: nil,
+            environment: ContainerDetails.keyValues(fromEnvironment: [
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "NGINX_VERSION=1.27.0",
+            ]),
+            cpus: 4,
+            memoryBytes: 1_073_741_824,
+            storageBytes: nil,
+            networks: [
+                ContainerDetails.Network(
+                    name: "default",
+                    hostname: container.name,
+                    ipv4Address: running ? "192.168.64.2/24" : nil,
+                    ipv4Gateway: running ? "192.168.64.1" : nil,
+                    ipv6Address: running ? "fd51:3109:27fb:6012:f80c:ff:fee4:63a1/64" : nil,
+                    macAddress: "fa:0c:00:e4:63:a1",
+                    mtu: 1280
+                ),
+            ],
+            dns: ContainerDetails.DNS(nameservers: ["192.168.64.1"], domain: nil, searchDomains: [], options: []),
+            publishedPorts: container.ports.map { [$0] } ?? [],
+            publishedSockets: [],
+            mounts: [
+                ContainerDetails.Mount(kind: "volume", source: "\(container.name)-data", destination: "/data", options: []),
+                ContainerDetails.Mount(kind: "bind", source: "/Users/me/site", destination: "/usr/share/nginx/html", options: ["ro"]),
+            ],
+            readOnlyRootFilesystem: false,
+            labels: [ContainerDetails.KeyValue(key: "com.example.team", value: "web")],
+            rosetta: false,
+            ssh: false,
+            virtualization: false,
+            useInit: false,
+            capabilitiesAdded: [],
+            capabilitiesDropped: []
+        )
+    }
+
     private static func fakeImageInspect(for image: ImageSummary) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -355,13 +405,13 @@ final class MockContainerRuntime: ContainerRuntime {
         return await store.list()
     }
 
-    func inspect(id: String) async throws -> String {
+    func inspect(id: String) async throws -> ContainerInspection {
         try await Task.sleep(for: .milliseconds(200))
         let containers = await store.list()
         guard let container = containers.first(where: { $0.id == id }) else {
             throw ContainerRuntimeError.notFound(id: id)
         }
-        return Self.fakeInspect(for: container)
+        return ContainerInspection(json: Self.fakeInspect(for: container), details: Self.fakeDetails(for: container))
     }
 
     func logs(id: String, lines: Int) async throws -> String {

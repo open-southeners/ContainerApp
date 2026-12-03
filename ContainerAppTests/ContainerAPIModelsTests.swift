@@ -93,6 +93,51 @@ struct ContainerAPIModelsTests {
         #expect(json.contains("\"id\" : \"plan-test\""))
         #expect(json.contains("docker.io/library/alpine:latest"))
     }
+
+    // MARK: inspect.json → ContainerDetails
+
+    @Test("Maps inspect.json to the Overview details")
+    func mapInspectDetails() throws {
+        let container = try #require(try decodeFixture([ManagedContainer].self, named: "inspect").first)
+        let d = container.toContainerDetails()
+
+        #expect(d.imageReference == "docker.io/library/alpine:latest")
+        #expect(d.imageDigest.hasPrefix("sha256:a2d49ea6"))
+        #expect(d.platform.hasPrefix("linux/arm64"))
+        #expect(d.runtimeHandler == "container-runtime-linux")
+
+        #expect(d.command == "sleep 600")
+        #expect(d.workingDirectory == "/")
+        #expect(d.terminal == false)
+        #expect(d.environment.first?.key == "PATH")
+        #expect(d.environment.first?.value.hasPrefix("/usr/local/sbin") == true)
+
+        #expect(d.cpus == 4)
+        #expect(d.memoryBytes == 1_073_741_824)
+
+        let network = try #require(d.networks.first)
+        #expect(d.networks.count == 1)
+        #expect(network.name == "default")
+        #expect(network.hostname == "plan-test")
+        #expect(network.ipv4Address == "192.168.64.2/24")
+        #expect(network.ipv4Gateway == "192.168.64.1")
+        #expect(network.ipv6Address == "fd51:3109:27fb:6012:f80c:ff:fee4:63a1/64")
+        #expect(network.macAddress == "fa:0c:00:e4:63:a1")
+        #expect(network.mtu == 1280)
+
+        #expect(d.publishedPorts.isEmpty)
+        #expect(d.mounts.isEmpty)
+        #expect(d.readOnlyRootFilesystem == false)
+        #expect(d.rosetta == false)
+        #expect(d.capabilitiesAdded.isEmpty)
+    }
+
+    @Test("Environment entries split at the first '='")
+    func environmentSplitting() {
+        let entries = ContainerDetails.keyValues(fromEnvironment: ["A=1", "B=x=y", "C", "D="])
+        #expect(entries.map(\.key) == ["A", "B", "C", "D"])
+        #expect(entries.map(\.value) == ["1", "x=y", "", ""])
+    }
 }
 
 // MARK: - Error classification

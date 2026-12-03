@@ -218,7 +218,7 @@ final class TrackedMockRuntime: ContainerRuntime, @unchecked Sendable {
     var stubbedStats: [ContainerStats] = []
 
     func listContainers() async throws -> [ContainerSummary] { stubbedContainers }
-    func inspect(id: String) async throws -> String { "{}" }
+    func inspect(id: String) async throws -> ContainerInspection { throw ContainerRuntimeError.notFound(id: id) }
     func logs(id: String, lines: Int) async throws -> String { "" }
     func stats(id: String?) async throws -> [ContainerStats] { stubbedStats }
     func start(id: String) async throws {}

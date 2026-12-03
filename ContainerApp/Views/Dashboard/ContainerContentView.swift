@@ -116,8 +116,7 @@ struct ContainerContentView: View {
 
                             Button {
                                 model.selectedContainerID = id
-                                model.detailTab = .inspect
-                                Task { await model.inspect(container) }
+                                model.detailTab = .overview
                             } label: {
                                 Label("Inspect", systemImage: "magnifyingglass")
                             }
