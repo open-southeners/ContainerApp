@@ -56,6 +56,7 @@ extension ManagedContainer {
             createdAt: configuration.creationDate,
             startedAt: status.startedDate,
             ports: ports,
+            cpus: configuration.resources.cpus,
             cpuText: nil,       // Filled from stats by the view model later
             memoryText: nil,    // Filled from stats by the view model later
             imageReference: rawReference.isEmpty ? nil : rawReference
@@ -217,7 +218,12 @@ extension ContainerResource.ContainerStats {
             memoryLimitBytes: memoryLimitBytes,
             memoryText: memoryText,
             networkText: networkText,
-            blockIOText: blockIOText
+            blockIOText: blockIOText,
+            networkRxBytes: networkRxBytes,
+            networkTxBytes: networkTxBytes,
+            blockReadBytes: blockReadBytes,
+            blockWriteBytes: blockWriteBytes,
+            processCount: numProcesses
         )
     }
 }

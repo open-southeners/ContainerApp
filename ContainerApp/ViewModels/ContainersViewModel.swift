@@ -151,6 +151,17 @@ final class ContainersViewModel {
     /// Previous CPU sample per container id: (cumulative usec, wall-clock instant).
     private var cpuSamples: [String: (usec: Int64, time: Date)] = [:]
 
+    // MARK: Live stats
+
+    /// Recent samples per running container, recorded by the live poll; drives the
+    /// Stats view's graphs.
+    var statsHistory: [String: ContainerStatsHistory] = [:]
+    /// CPU and memory across all running containers; drives the menu bar.
+    var systemStatsHistory = SystemStatsHistory()
+    /// Seconds between live polls. The graphs plot one column per poll.
+    static let livePollInterval: Duration = .seconds(2)
+    private var livePollTask: Task<Void, Never>?
+
     init(
         runtime: some ContainerRuntime,
         composeRuntime: some ComposeRuntime = ContainerComposeCLIRuntime(),
@@ -320,6 +331,58 @@ final class ContainersViewModel {
         }
 
         return .success((projects, versionString))
+    }
+
+    /// Starts polling the container list and stats every `livePollInterval` for the
+    /// lifetime of the app, so the menu bar and graphs stay current with no window
+    /// open. Calling it again does nothing.
+    func startLivePolling() {
+        guard livePollTask == nil else { return }
+        livePollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.pollLive()
+                try? await Task.sleep(for: Self.livePollInterval)
+            }
+        }
+    }
+
+    /// One live poll: system status, then (when running) the container list and
+    /// stats together, applied in one step and recorded into the history. Lighter
+    /// than `refresh`: no images or compose projects, and errors stay quiet.
+    func pollLive() async {
+        let status = (try? await runtime.systemStatus()) ?? .unknown("Status unavailable")
+        if status != systemStatus { systemStatus = status }
+        guard status == .running else {
+            if !statsHistory.isEmpty { statsHistory = [:] }
+            systemStatsHistory.reset()
+            return
+        }
+
+        async let fetchedContainers = runtime.listContainers()
+        async let fetchedStats = runtime.stats(id: nil)
+        guard let freshContainers = try? await fetchedContainers,
+              let freshStats = try? await fetchedStats else { return }
+
+        containers = freshContainers
+        mergeStats(freshStats)
+        recordHistory(at: Date())
+    }
+
+    /// Appends the merged `stats` to each container's history and the system history.
+    private func recordHistory(at now: Date) {
+        let cpus = Dictionary(containers.map { ($0.id, $0.cpus ?? 1) }, uniquingKeysWith: { first, _ in first })
+        var history = statsHistory.filter { id, _ in stats.contains { $0.id == id } }
+        for entry in stats {
+            history[entry.id, default: ContainerStatsHistory()].record(entry, cpus: cpus[entry.id], at: now)
+        }
+        statsHistory = history
+
+        let combined = SystemStatsHistory.combine(stats, cpus: cpus)
+        systemStatsHistory.record(
+            cpuPercent: combined.cpuPercent,
+            memoryBytes: combined.memoryBytes,
+            memoryLimitBytes: combined.memoryLimitBytes
+        )
     }
 
     func refreshStats() async {

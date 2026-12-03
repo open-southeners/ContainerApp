@@ -10,6 +10,8 @@ struct ContainerSummary: Identifiable, Hashable, Codable, Sendable {
     var createdAt: Date?
     var startedAt: Date?
     var ports: String?
+    /// CPU cores allocated to the container; CPU percentages are shown as a share of these.
+    var cpus: Int? = nil
     var cpuText: String?
     var memoryText: String?
     /// Raw values behind `cpuText` / `memoryText`, kept so the table can sort

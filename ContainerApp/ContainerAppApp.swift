@@ -4,20 +4,20 @@ import SwiftUI
 
 @main
 struct ContainerAppApp: App {
-    @State private var model = ContainersViewModel(
-        runtime: ContainerAPIRuntime(),
-        composeRuntime: ContainerComposeCLIRuntime(),
-        composeStore: ComposeProjectStore()
-    )
+    @State private var model: ContainersViewModel
 
-    @MainActor
-    private var menuBarIcon: Image {
-        if let nsImage = NSImage(named: "TopBarIcon") {
-            nsImage.isTemplate = true
-            nsImage.size = NSSize(width: 18, height: 18)
-            return Image(nsImage: nsImage)
+    init() {
+        let model = ContainersViewModel(
+            runtime: ContainerAPIRuntime(),
+            composeRuntime: ContainerComposeCLIRuntime(),
+            composeStore: ComposeProjectStore()
+        )
+        // Keeps the menu bar readout and the stats graphs live with no window open.
+        // Not while hosting unit tests, which build their own view models.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            model.startLivePolling()
         }
-        return Image(systemName: "shippingbox")
+        _model = State(initialValue: model)
     }
 
     var body: some Scene {
@@ -25,7 +25,8 @@ struct ContainerAppApp: App {
             MenuBarContainerView()
                 .environment(model)
         } label: {
-            menuBarIcon
+            MenuBarLabel()
+                .environment(model)
         }
         .menuBarExtraStyle(.window)
 

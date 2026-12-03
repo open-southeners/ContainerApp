@@ -122,6 +122,16 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   `stats(id: nil)` samples every running container concurrently and skips any that stop
   mid-sample. The dashboard polls every 5s via a `quiet` refresh (no loading spinner) in a
   `.task` that cancels on close.
+- **Live stats** — the app starts `startLivePolling()` at launch (skipped when hosting unit
+  tests): every `livePollInterval` (2s) `pollLive()` fetches status, list and stats together
+  and appends to `statsHistory` (per container) and `systemStatsHistory` (all running
+  containers). Graphs plot one column per poll, so 30 samples = "last 60 s". History is only
+  recorded by the live poll, never by `refresh`, so columns stay evenly spaced. Rates come
+  from deltas of the raw cumulative counters; CPU in the history is divided by the
+  container's allocated `cpus` (0–100), unlike the table's per-core `cpuText`.
+- **Menu bar label** — `MenuBarLabel` renders the icon, count, sparkline and RAM into one
+  template `NSImage` with `ImageRenderer`, because `MenuBarExtra` labels only reliably draw
+  a single image and text.
 - **`TerminalLauncher`** (`Utilities/`) — opens a shell via osascript→Terminal.app. Two layers:
   `shellCommand(forContainerID:)` is pure/testable and **validates the id against
   `^[A-Za-z0-9._-]+$` (and rejects leading `-`) before interpolating it unquoted** into the shell
