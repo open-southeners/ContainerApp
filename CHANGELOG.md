@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-03
+
 ### Changed
 
 - Releases are **signed with Developer ID and notarized by Apple**, so Container opens straight away instead of being blocked by Gatekeeper on first launch.
@@ -137,7 +139,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - XcodeGen `project.yml` as the sole source of truth for the Xcode project (`.xcodeproj` is gitignored).
 - App Sandbox disabled; `NSAppleEventsUsageDescription` declared for Terminal scripting.
 
-[Unreleased]: https://github.com/open-southeners/ContainerApp/compare/1.5.0...HEAD
+[Unreleased]: https://github.com/open-southeners/ContainerApp/compare/1.5.1...HEAD
+[1.5.1]: https://github.com/open-southeners/ContainerApp/compare/1.5.0...1.5.1
 [1.5.0]: https://github.com/open-southeners/ContainerApp/compare/1.4.0...1.5.0
 [1.4.0]: https://github.com/open-southeners/ContainerApp/compare/1.3.0...1.4.0
 [1.3.0]: https://github.com/open-southeners/ContainerApp/compare/1.2.0...1.3.0
