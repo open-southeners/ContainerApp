@@ -26,7 +26,7 @@ struct MenuBarLabel: View {
     @MainActor
     static var icon: NSImage {
         let image = (NSImage(named: "TopBarIcon")?.copy() as? NSImage) ?? NSImage(
-            systemSymbolName: "shippingbox", accessibilityDescription: "ContainerApp"
+            systemSymbolName: "shippingbox", accessibilityDescription: "Container"
         ) ?? NSImage()
         image.isTemplate = true
         image.size = NSSize(width: 18, height: 18)

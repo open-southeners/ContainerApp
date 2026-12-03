@@ -35,6 +35,10 @@ targets:
       base:
         SWIFT_VERSION: "6.0"
         SWIFT_STRICT_CONCURRENCY: complete
+        # The app is called "Container"; the bundle id, module, target and scheme keep the
+        # original ContainerApp name so settings, imports and scripts carry over.
+        PRODUCT_NAME: Container
+        PRODUCT_MODULE_NAME: ContainerApp
         PRODUCT_BUNDLE_IDENTIFIER: com.opensoutheners.ContainerApp
         INFOPLIST_FILE: ContainerApp/Resources/Info.plist
         GENERATE_INFOPLIST_FILE: NO
@@ -70,7 +74,7 @@ targets:
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGNING_ALLOWED: YES
         DEVELOPMENT_TEAM: ""
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/ContainerApp.app/Contents/MacOS/ContainerApp"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Container.app/Contents/MacOS/Container"
         BUNDLE_LOADER: "$(TEST_HOST)"
 
 schemes:

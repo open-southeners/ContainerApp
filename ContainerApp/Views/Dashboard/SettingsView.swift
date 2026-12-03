@@ -133,7 +133,7 @@ private struct LicensesSection: View {
         } header: {
             Text("About")
         } footer: {
-            Text("ContainerApp is released under the MIT License and includes open-source software from Apple and others under their own licenses.")
+            Text("Container is released under the MIT License and includes open-source software from Apple and others under their own licenses.")
                 .foregroundStyle(.secondary)
         }
     }

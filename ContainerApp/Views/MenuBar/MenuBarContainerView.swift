@@ -185,7 +185,7 @@ struct MenuBarContainerView: View {
                 openDashboard()
             }
             Spacer()
-            dockButton("Quit ContainerApp", systemImage: "power", tint: .red) {
+            dockButton("Quit Container", systemImage: "power", tint: .red) {
                 NSApplication.shared.terminate(nil)
             }
         }

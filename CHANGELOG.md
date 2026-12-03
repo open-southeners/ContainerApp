@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The app is now called Container** (`Container.app`) instead of ContainerApp. Settings carry over. If you installed it by hand, delete the old `ContainerApp.app` from Applications after installing; Homebrew replaces it for you.
 - **Container Overview** now shows everything `container inspect` reports, in sections: image digest and platform, process (command, working directory, user), resources, each network's addresses, DNS and ports, mounts, labels and runtime options. It replaces the Inspect tab; **Copy JSON** on the Overview still copies the raw inspect JSON.
 - New **Environment** view lists a container's environment variables in a sortable Name/Value table, with a Copy button for `NAME=value` lines.
 - **Stats** view redesigned as two cards. **CPU & Memory** has rings with a dotted graph of the last minute for each, plus the process count. **Network & Disk I/O** shows in and out rates with totals, and disk read and write rates. CPU is shown as a share of the container's allocated cores.

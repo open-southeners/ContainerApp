@@ -107,7 +107,7 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          APP_PATH="build/ContainerApp.xcarchive/Products/Applications/ContainerApp.app"
+          APP_PATH="build/ContainerApp.xcarchive/Products/Applications/Container.app"
           if [ ! -d "${APP_PATH}" ]; then
             echo "::error::Archived app not found at ${APP_PATH}"
             ls -la build/ContainerApp.xcarchive/Products/Applications/ || true
