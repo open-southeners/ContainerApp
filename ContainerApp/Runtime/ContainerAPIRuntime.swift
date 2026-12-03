@@ -104,10 +104,13 @@ final class ContainerAPIRuntime: ContainerRuntime {
 
     // MARK: - Helpers
 
-    /// Containers created by `container machine` are listed by the apiserver but
-    /// hidden by every CLI command; the app hides them the same way.
+    /// Containers backing `container machine` and the nodes of a `container cluster` are
+    /// listed by the apiserver but hidden by every CLI command, which also refuses to
+    /// stop or delete them; the app hides them the same way so it can't touch them.
     private func containerSnapshots(status: RuntimeStatus? = nil) async throws -> [ContainerSnapshot] {
-        try await client.list(filters: ContainerListFilters(status: status).withoutMachines())
+        try await client.list(filters: ContainerListFilters(status: status).withoutPlugins([
+            ResourcePluginValues.machine, ResourcePluginValues.cluster,
+        ]))
     }
 
     private func snapshot(id: String) async throws -> ContainerSnapshot {

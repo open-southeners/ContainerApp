@@ -15,8 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Menu bar** redesigned: the menu bar item shows the running container count, a CPU sparkline and the memory in use, and the popover is now stacked cards — the container system with combined CPU and memory, running containers with live CPU bars (logs, shell and stop appear on hover), stopped containers in a collapsible list, and a dock for refresh, start/stop system, dashboard, settings and quit.
 - The container detail panel's tabs are now buttons in its header (Overview, Environment, Logs, Stats), next to the Shell, Start/Stop, Kill and Delete actions; they shrink to icons with tooltips when the window is narrow.
 
+- Built against `container` 1.7.1 (was 1.5.0), which brings the image-pull digest check and other fixes from the newer client library. The app still works with `container` 1.0 and later.
+
 ### Fixed
 
+- Nodes of a `container cluster` no longer show up as containers, so they can't be stopped or deleted from the app by mistake, the same way the `container` CLI hides them.
 - Clicking a column header in the Containers, Images and Compose tables now sorts by that column; click it again to reverse the order. CPU, Memory and Size sort by value, and the Compose Status and Services columns sort by how many services are running.
 
 ## [1.4.0] - 2026-10-18

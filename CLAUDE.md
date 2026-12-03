@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ContainerApp is a native macOS SwiftUI menu-bar app + dashboard window for Apple's `container`
 runtime (1.0.0+). It lists/inspects/controls containers by talking to the installed
 `container-apiserver` over XPC through Apple's `ContainerAPIClient` Swift library (the client the
-`container` CLI itself is built on), pinned to `apple/container` **1.5.0** in `project.yml`. It
+`container` CLI itself is built on), pinned to `apple/container` **1.7.1** in `project.yml`. It
 still needs the `container` installer (the apiserver is not bundled) and spawns the CLI only for
 `container system start`/`stop`. Requires macOS 26+; App Sandbox is **off** because the app must
 reach the apiserver's XPC service and spawn the CLI, so distribution is Developer ID, not Mac App
@@ -80,7 +80,9 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
     `ClientHealthCheck` from `ContainerAPIClient`, mirroring what each CLI command does (e.g.
     `start` = bootstrap with nil stdio + `process.start()`; `image delete` also runs
     `cleanUpOrphanedBlobs`; `logs -n` reads backwards from the log file handle). Containers from
-    `container machine` are hidden via `ContainerListFilters.withoutMachines()`, and the runtime's
+    `container machine` and the nodes of a `container cluster` are hidden via
+    `ContainerListFilters.withoutPlugins([.machine, .cluster])` (the CLI hides and refuses to
+    stop/delete them client-side, so the apiserver won't protect them for us), and the runtime's
     own images (vminit, builder) are hidden/undeletable — matched by name **without tag**, because
     the library's default config names the vminit tag of the version we build against, not the
     installed one.
@@ -110,8 +112,9 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   `ContainerApp.ContainerStats` in files that import `ContainerResource`, and keep those imports
   out of views. The container **id doubles as its name** (there is no separate name field).
 - **Version skew** — the XPC payloads are the library's Codable types as JSON. Within 1.x Apple
-  has only added optional (`decodeIfPresent`) fields and new routes, so the 1.5.0 client works
-  against a 1.0.0 apiserver (verified 2026-10-18); calling a route the installed apiserver
+  has only added optional (`decodeIfPresent`) fields and new routes, so the 1.5.0 client worked
+  against a 1.0.0 apiserver (verified 2026-10-18); the 1.7.1 client was tested against a 1.7.1
+  apiserver only (2026-12-03); calling a route the installed apiserver
   doesn't have fails at runtime. Bumping the pin: change `exactVersion` in `project.yml`, check
   the `ContainerResource` diffs, and rerun the integration suite against the oldest supported
   runtime.

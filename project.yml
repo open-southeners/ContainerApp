@@ -9,7 +9,7 @@ packages:
     from: 6.0.0
   Container:
     url: https://github.com/apple/container.git
-    exactVersion: 1.5.0
+    exactVersion: 1.7.1
   SwiftSystem:
     url: https://github.com/apple/swift-system.git
     from: 1.6.4
