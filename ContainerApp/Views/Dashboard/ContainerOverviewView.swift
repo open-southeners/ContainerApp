@@ -87,8 +87,10 @@ struct ContainerOverviewView: View {
 
     private var generalSection: some View {
         Section("General") {
-            row("ID", container.id, monospaced: true)
-            row("Image", details?.imageReference ?? container.image)
+            LabeledContent("ID") {
+                ActionValueButton.copy(container.id, monospaced: true, what: "the container ID")
+            }
+            imageRow
             if let details {
                 row("Image Digest", details.imageDigest, monospaced: true)
                 row("Platform", details.platform)
@@ -96,6 +98,21 @@ struct ContainerOverviewView: View {
             row("State", container.state.displayName)
             row("Created", container.createdAt.map(Self.dateFormatter.string(from:)) ?? "–")
             row("Started", container.startedAt.map(Self.dateFormatter.string(from:)) ?? "–")
+        }
+    }
+
+    /// The image, linking to it in Images while it's still there.
+    @ViewBuilder
+    private var imageRow: some View {
+        let reference = details?.imageReference ?? container.imageReference
+        if let reference, let image = model.image(withReference: reference) {
+            LabeledContent("Image") {
+                ActionValueButton(text: reference, systemImage: "arrow.right.circle", help: "Show this image in Images") {
+                    model.showImage(image)
+                }
+            }
+        } else {
+            row("Image", reference ?? container.image)
         }
     }
 
@@ -124,8 +141,23 @@ struct ContainerOverviewView: View {
     @ViewBuilder
     private func networkSection(_ details: ContainerDetails) -> some View {
         Section("Network") {
-            row("Ports", details.publishedPorts.isEmpty ? "–" : details.publishedPorts.joined(separator: "\n"),
-                monospaced: !details.publishedPorts.isEmpty)
+            if details.publishedPorts.isEmpty {
+                row("Ports", "–")
+            } else {
+                LabeledContent("Ports") {
+                    VStack(alignment: .trailing, spacing: 4) {
+                        ForEach(details.publishedPorts) { port in
+                            if let url = port.browserURL {
+                                ActionValueButton.openInBrowser(port.text, url: url)
+                            } else {
+                                Text(port.text)
+                                    .font(.system(.body, design: .monospaced))
+                                    .textSelection(.enabled)
+                            }
+                        }
+                    }
+                }
+            }
             if !details.publishedSockets.isEmpty {
                 row("Sockets", details.publishedSockets.joined(separator: "\n"), monospaced: true)
             }
@@ -148,13 +180,15 @@ struct ContainerOverviewView: View {
         ForEach(details.networks) { network in
             Section("Network “\(network.name)”") {
                 row("Hostname", network.hostname)
-                row("IPv4 Address", network.ipv4Address ?? "–", monospaced: network.ipv4Address != nil)
-                row("Gateway", network.ipv4Gateway ?? "–", monospaced: network.ipv4Gateway != nil)
+                addressRow("IPv4 Address", network.ipv4Address, what: "the IPv4 address")
+                addressRow("Gateway", network.ipv4Gateway, what: "the gateway address")
                 if let ipv6 = network.ipv6Address {
-                    row("IPv6 Address", ipv6, monospaced: true)
+                    addressRow("IPv6 Address", ipv6, what: "the IPv6 address")
                 }
                 if let mac = network.macAddress {
-                    row("MAC Address", mac, monospaced: true)
+                    LabeledContent("MAC Address") {
+                        ActionValueButton.copy(mac, monospaced: true, what: "the MAC address")
+                    }
                 }
                 if let mtu = network.mtu {
                     row("MTU", "\(mtu)")
@@ -172,9 +206,13 @@ struct ContainerOverviewView: View {
             ForEach(details.mounts) { mount in
                 LabeledContent {
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(mount.source)
-                            .font(.system(.body, design: .monospaced))
-                            .textSelection(.enabled)
+                        if let url = mount.hostURL {
+                            ActionValueButton.showInFinder(mount.source, url: url)
+                        } else {
+                            Text(mount.source)
+                                .font(.system(.body, design: .monospaced))
+                                .textSelection(.enabled)
+                        }
                         Text(([mount.kind] + mount.options).joined(separator: " · "))
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -213,6 +251,23 @@ struct ContainerOverviewView: View {
     }
 
     // MARK: Helpers
+
+    /// An address that copies without its prefix length (`/24`) when clicked.
+    @ViewBuilder
+    private func addressRow(_ label: String, _ address: String?, what: String) -> some View {
+        if let address {
+            LabeledContent(label) {
+                ActionValueButton.copy(
+                    address,
+                    value: ContainerDetails.addressWithoutPrefix(address),
+                    monospaced: true,
+                    what: what
+                )
+            }
+        } else {
+            row(label, "–")
+        }
+    }
 
     private func row(_ label: String, _ value: String, monospaced: Bool = false) -> some View {
         LabeledContent(label) {

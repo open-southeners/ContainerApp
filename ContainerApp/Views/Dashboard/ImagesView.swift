@@ -65,6 +65,7 @@ struct ImagesView: View {
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
+                    ScrollViewReader { proxy in
                     Table(model.sortedImages, selection: $model.selectedImageID, sortOrder: $model.imageSortOrder) {
                         // Name: no .width modifier → flexible, absorbs all remaining
                         // space after the fixed-width columns are measured.  This is
@@ -116,6 +117,9 @@ struct ImagesView: View {
                         .width(min: 50, ideal: 60)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // Scroll to an image another view asked to show (e.g. a container's image).
+                    .onAppear { reveal(with: proxy) }
+                    .onChange(of: model.imageToReveal) { reveal(with: proxy) }
                     .contextMenu(forSelectionType: String.self) { ids in
                         if let id = ids.first, let image = model.images.first(where: { $0.id == id }) {
                             Button("Inspect") {
@@ -132,6 +136,7 @@ struct ImagesView: View {
                         if let id = ids.first {
                             model.selectedImageID = id
                         }
+                    }
                     }
                 }
             }
@@ -190,6 +195,13 @@ struct ImagesView: View {
     }
 
     // MARK: Formatting helpers
+
+    /// Scrolls to `model.imageToReveal`, then clears it.
+    private func reveal(with proxy: ScrollViewProxy) {
+        guard let id = model.imageToReveal else { return }
+        withAnimation { proxy.scrollTo(id, anchor: .center) }
+        model.imageToReveal = nil
+    }
 
     private func formattedSize(_ bytes: Int64?) -> String {
         guard let bytes else { return "–" }

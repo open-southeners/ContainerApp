@@ -60,6 +60,43 @@ struct ContainerAPIModelsTests {
         #expect(c.ports == "8080->80/tcp")
     }
 
+    @Test("Published ports open on this Mac in the browser, TCP only")
+    func publishedPortLinks() throws {
+        let container = try #require(try decodeFixture([ManagedContainer].self, named: "list-all-ports").first)
+        let port = try #require(container.toContainerDetails().publishedPorts.first)
+        #expect(port.text == "8080->80/tcp")
+        #expect(port.browserURL == URL(string: "http://localhost:8080"))
+
+        let local = ContainerDetails.PublishedPort(hostAddress: "127.0.0.1", hostPort: 58081, containerPort: 80, proto: "tcp")
+        #expect(local.text == "127.0.0.1:58081->80/tcp")
+        #expect(local.browserURL == URL(string: "http://127.0.0.1:58081"))
+
+        let ipv6 = ContainerDetails.PublishedPort(hostAddress: "::1", hostPort: 8443, containerPort: 443, proto: "tcp")
+        #expect(ipv6.browserURL == URL(string: "http://[::1]:8443"))
+
+        let udp = ContainerDetails.PublishedPort(hostAddress: "0.0.0.0", hostPort: 53, containerPort: 53, proto: "udp")
+        #expect(udp.browserURL == nil)
+
+        let range = ContainerDetails.PublishedPort(hostAddress: "0.0.0.0", hostPort: 8000, containerPort: 80, proto: "tcp", count: 3)
+        #expect(range.text == "8000-8002->80-82/tcp")
+        #expect(range.browserURL == URL(string: "http://localhost:8000"))
+    }
+
+    @Test("Bind mounts point at their folder on this Mac; volumes don't")
+    func mountHostURL() {
+        let bind = ContainerDetails.Mount(kind: "bind", source: "/Users/me/site", destination: "/app", options: [])
+        #expect(bind.hostURL?.path(percentEncoded: false) == "/Users/me/site/")
+        let volume = ContainerDetails.Mount(kind: "volume", source: "data", destination: "/data", options: [])
+        #expect(volume.hostURL == nil)
+    }
+
+    @Test("Addresses copy without their prefix length")
+    func addressWithoutPrefix() {
+        #expect(ContainerDetails.addressWithoutPrefix("192.168.66.4/24") == "192.168.66.4")
+        #expect(ContainerDetails.addressWithoutPrefix("fd6c::1/64") == "fd6c::1")
+        #expect(ContainerDetails.addressWithoutPrefix("192.168.66.1") == "192.168.66.1")
+    }
+
     // MARK: stats.json
 
     @Test("Maps stats.json: memory/network/blockIO texts, cpuPercent nil")

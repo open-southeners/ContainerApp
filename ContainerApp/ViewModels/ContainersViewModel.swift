@@ -198,6 +198,22 @@ final class ContainersViewModel {
         return containers.first { $0.id == selectedContainerID }
     }
 
+    /// An image `showImage(_:)` asked the Images table to scroll to; the table
+    /// clears it once it has.
+    var imageToReveal: String?
+
+    /// The local image with exactly this reference, e.g. the one a container runs.
+    func image(withReference reference: String) -> ImageSummary? {
+        images.first { $0.reference == reference }
+    }
+
+    /// Switches the dashboard to Images with `image` selected and scrolled into view.
+    func showImage(_ image: ImageSummary) {
+        sidebarSelection = .images
+        selectedImageID = image.id
+        imageToReveal = image.id
+    }
+
     var selectedImage: ImageSummary? {
         guard let selectedImageID else { return nil }
         return images.first { $0.id == selectedImageID }

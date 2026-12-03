@@ -330,7 +330,9 @@ final class MockContainerRuntime: ContainerRuntime {
                 ),
             ],
             dns: ContainerDetails.DNS(nameservers: ["192.168.64.1"], domain: nil, searchDomains: [], options: []),
-            publishedPorts: container.ports.map { [$0] } ?? [],
+            publishedPorts: container.ports == nil ? [] : [
+                ContainerDetails.PublishedPort(hostAddress: "127.0.0.1", hostPort: 8080, containerPort: 80, proto: "tcp"),
+            ],
             publishedSockets: [],
             mounts: [
                 ContainerDetails.Mount(kind: "volume", source: "\(container.name)-data", destination: "/data", options: []),

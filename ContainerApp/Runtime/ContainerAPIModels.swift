@@ -69,16 +69,22 @@ extension ManagedContainer {
 // MARK: - Mapping: ManagedContainer → ContainerDetails
 
 extension ManagedContainer {
+    var publishedPortDetails: [ContainerDetails.PublishedPort] {
+        configuration.publishedPorts.map { entry in
+            ContainerDetails.PublishedPort(
+                hostAddress: "\(entry.hostAddress)",
+                hostPort: entry.hostPort,
+                containerPort: entry.containerPort,
+                proto: entry.proto.rawValue,
+                count: entry.count
+            )
+        }
+    }
+
     /// Published ports as "hostPort->containerPort/proto"; the host address is
     /// omitted for "0.0.0.0" and included for any other bind address.
     var formattedPorts: [String] {
-        configuration.publishedPorts.map { entry in
-            let address = "\(entry.hostAddress)"
-            let hostPrefix = address.isEmpty || address == "0.0.0.0"
-                ? "\(entry.hostPort)"
-                : "\(address):\(entry.hostPort)"
-            return "\(hostPrefix)->\(entry.containerPort)/\(entry.proto.rawValue)"
-        }
+        publishedPortDetails.map(\.text)
     }
 
     func toContainerDetails() -> ContainerDetails {
@@ -164,7 +170,7 @@ extension ManagedContainer {
             storageBytes: config.resources.storage,
             networks: networks,
             dns: dns,
-            publishedPorts: formattedPorts,
+            publishedPorts: publishedPortDetails,
             publishedSockets: config.publishedSockets.map { "\($0.hostPath) -> \($0.containerPath)" },
             mounts: mounts,
             readOnlyRootFilesystem: config.readOnly,
