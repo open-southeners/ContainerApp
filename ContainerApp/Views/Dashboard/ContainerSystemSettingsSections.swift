@@ -1,9 +1,10 @@
 import SwiftUI
 import AppKit
 
-/// The container system's own settings (`config.toml`), read only: what new containers,
-/// the builder and machines get by default, and the DNS, network and registry defaults.
-/// They're changed by editing the file and restarting the container system.
+/// The container system's own settings (`config.toml`): what new containers, the builder
+/// and machines get by default, and the DNS, network and registry defaults. CPU, memory
+/// and the on/off settings are edited here and saved to the file; the rest is shown only.
+/// Changes apply when the container system restarts.
 struct ContainerSystemSettingsSections: View {
     @Environment(ContainersViewModel.self) private var model
 
@@ -30,8 +31,10 @@ struct ContainerSystemSettingsSections: View {
 
     private func containersSection(_ containers: ContainerSystemSettings.Containers) -> some View {
         Section {
-            LabeledContent("CPUs", value: "\(containers.cpus)")
-            LabeledContent("Memory", value: StatsFormat.bytes(containers.memoryBytes))
+            ResourceSliderRow.cpus(value: containers.cpus) { save(.containerCPUs($0)) }
+                .id(revision("container-cpus"))
+            ResourceSliderRow.memory(bytes: containers.memoryBytes) { save(.containerMemory(bytes: $0)) }
+                .id(revision("container-memory"))
             LabeledContent("DNS domain", value: containers.dnsDomain ?? "System default")
             LabeledContent("Nameservers", value: list(containers.nameservers, empty: "System default"))
             if !containers.searchDomains.isEmpty {
@@ -63,9 +66,11 @@ struct ContainerSystemSettingsSections: View {
 
     private func builderSection(_ builder: ContainerSystemSettings.Builder) -> some View {
         Section {
-            LabeledContent("CPUs", value: "\(builder.cpus)")
-            LabeledContent("Memory", value: StatsFormat.bytes(builder.memoryBytes))
-            LabeledContent("Rosetta", value: builder.rosetta ? "On" : "Off")
+            ResourceSliderRow.cpus(value: builder.cpus) { save(.builderCPUs($0)) }
+                .id(revision("builder-cpus"))
+            ResourceSliderRow.memory(bytes: builder.memoryBytes) { save(.builderMemory(bytes: $0)) }
+                .id(revision("builder-memory"))
+            Toggle("Rosetta", isOn: Binding(get: { builder.rosetta }, set: { save(.builderRosetta($0)) }))
             LabeledContent("Image") {
                 Text(builder.image)
                     .textSelection(.enabled)
@@ -82,10 +87,19 @@ struct ContainerSystemSettingsSections: View {
 
     private func machinesSection(_ machines: ContainerSystemSettings.Machines) -> some View {
         Section {
-            LabeledContent("CPUs", value: "\(machines.cpus)")
-            LabeledContent("Memory", value: StatsFormat.bytes(machines.memoryBytes))
-            LabeledContent("Home folder", value: machines.homeMount.displayName)
-            LabeledContent("Nested virtualization", value: machines.nestedVirtualization ? "On" : "Off")
+            ResourceSliderRow.cpus(value: machines.cpus) { save(.machineCPUs($0)) }
+                .id(revision("machine-cpus"))
+            ResourceSliderRow.memory(bytes: machines.memoryBytes) { save(.machineMemory(bytes: $0)) }
+                .id(revision("machine-memory"))
+            Picker("Home folder", selection: Binding(get: { machines.homeMount }, set: { save(.machineHomeMount($0)) })) {
+                ForEach(ContainerSystemSettings.Machines.HomeMount.allCases, id: \.self) { mount in
+                    Text(mount.displayName).tag(mount)
+                }
+            }
+            Toggle(
+                "Nested virtualization",
+                isOn: Binding(get: { machines.nestedVirtualization }, set: { save(.machineNestedVirtualization($0)) })
+            )
         } header: {
             sectionHeader("Machine Defaults")
         } footer: {
@@ -109,9 +123,13 @@ struct ContainerSystemSettingsSections: View {
                 Spacer()
                 Button("Reload") { Task { await model.loadSystemSettings() } }
             }
+            if let error = model.systemSettingsSaveError {
+                Label(error, systemImage: "xmark.octagon.fill")
+                    .foregroundStyle(.red)
+            }
             if settings.hasUnappliedChanges {
                 HStack {
-                    Label("config.toml changed since the container system started.", systemImage: "exclamationmark.triangle.fill")
+                    Label("Restart the container system to apply your changes.", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                     Spacer()
                     Button("Restart Container System…") { confirmingRestart = true }
@@ -122,8 +140,8 @@ struct ContainerSystemSettingsSections: View {
             sectionHeader("Configuration File")
         } footer: {
             footer(settings.configFileExists
-                ? "Edit config.toml to change these settings, then restart the container system to apply them."
-                : "No config.toml yet, so the container system uses its defaults. Create the file to change them, then restart the container system.")
+                ? "Changes are saved to config.toml and apply when the container system restarts. Other settings can be changed by editing the file."
+                : "No config.toml yet, so the container system uses its defaults. Changing a setting above creates it.")
         }
         .confirmationDialog("Restart the container system?", isPresented: $confirmingRestart) {
             Button("Restart", role: .destructive) { Task { await model.restartSystem() } }
@@ -150,6 +168,15 @@ struct ContainerSystemSettingsSections: View {
     }
 
     // MARK: Helpers
+
+    private func save(_ edit: SystemSettingEdit) {
+        Task { await model.updateSystemSetting(edit) }
+    }
+
+    /// A row id that changes on every settings reload, so a slider shows the saved value.
+    private func revision(_ name: String) -> String {
+        "\(name)-\(model.systemSettingsRevision)"
+    }
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)

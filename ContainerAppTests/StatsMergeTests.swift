@@ -230,6 +230,7 @@ final class TrackedMockRuntime: ContainerRuntime, @unchecked Sendable {
     func stopSystem() async throws {}
     func systemStatus() async throws -> ContainerSystemStatus { .running }
     func systemSettings() async throws -> ContainerSystemSettings { .mock }
+    func updateSystemSettings(_ edits: [SystemSettingEdit]) async throws {}
     func listImages() async throws -> [ImageSummary] { [] }
     func inspectImage(reference: String) async throws -> ImageInspection {
         throw ContainerRuntimeError.notFound(id: reference)

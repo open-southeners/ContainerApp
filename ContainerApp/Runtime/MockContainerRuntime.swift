@@ -472,6 +472,11 @@ final class MockContainerRuntime: ContainerRuntime {
         return .mock
     }
 
+    func updateSystemSettings(_ edits: [SystemSettingEdit]) async throws {
+        try await Task.sleep(for: .milliseconds(200))
+        // No-op in mock
+    }
+
     // MARK: - Image management
 
     func listImages() async throws -> [ImageSummary] {

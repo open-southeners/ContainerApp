@@ -106,12 +106,14 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   `ContainerSystemCLI` keeps the stderr-based mapping (`commandFailed`, kernel hint). The view
   model's `handle(_:)` branches on these to drive the UI (install message vs. Start-System prompt
   vs. error banner).
-- **System settings** — `systemSettings()` returns the merged `ContainerSystemConfig`
-  (`config.toml` + defaults) as the flat `ContainerSystemSettings`, shown read-only in Settings.
-  The user edits `~/.config/container/config.toml` (honours `XDG_CONFIG_HOME`); `container system
-  start` copies it read-only into the app root, which is what the running system uses, so edits
-  apply only after a restart. The app flags unapplied edits by comparing the two files. The
-  library has no API for writing settings.
+- **System settings** — `systemSettings()` returns `ContainerSystemConfig` loaded from the user's
+  `~/.config/container/config.toml` (honours `XDG_CONFIG_HOME`) over the install's defaults, i.e.
+  what the next start uses, as the flat `ContainerSystemSettings`. `container system start` copies
+  the user file read-only into the app root, which is what the running system uses; the app flags
+  unapplied edits by comparing the two files. The library can't write settings, so
+  `updateSystemSettings(_:)` edits the file line by line with `TOMLPatcher` (one `key = value` per
+  `[table]`, everything else kept), then loads the result with `ConfigurationLoader` and refuses to
+  save unless every edit reads back. Sliders are capped at the host's cores and memory.
 - **Model mapping** (`Runtime/ContainerAPIModels.swift`) — extensions mapping the library's
   `ManagedContainer` / `ContainerResource.ContainerStats` / `ImageResource` to the flat UI models.
   The app's own `ContainerStats` collides with the library's name: qualify as

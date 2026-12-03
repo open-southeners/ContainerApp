@@ -331,22 +331,70 @@ final class ContainerAPIRuntime: ContainerRuntime {
 
     func systemSettings() async throws -> ContainerSystemSettings {
         try await request {
-            let config = try await systemConfig()
-            // The user edits `~/.config/container/config.toml`; `container system start`
-            // copies it into the app root, and that copy is what the running system uses.
-            let userFile = ConfigurationLoader.configurationFile(.home)
-            let health = try await ClientHealthCheck.ping(timeout: .seconds(10))
-            let loadedFile = ConfigurationLoader.configurationFile(
-                in: FilePath(health.appRoot.path(percentEncoded: false)), of: .appRoot
-            )
-            let userData = FileManager.default.contents(atPath: userFile.string)
-            let loadedData = FileManager.default.contents(atPath: loadedFile.string)
+            let files = try await settingsFiles()
+            let userData = FileManager.default.contents(atPath: files.user.string)
+            let loadedData = FileManager.default.contents(atPath: files.loaded.string)
+            // The user's file over the install's defaults: what the next start loads.
+            let config = try await ConfigurationLoader.load(configurationFiles: [files.user, files.install])
             return config.toSystemSettings(
-                configFileURL: URL(filePath: userFile.string),
+                configFileURL: URL(filePath: files.user.string),
                 configFileExists: userData != nil,
                 hasUnappliedChanges: userData != loadedData
             )
         }
+    }
+
+    func updateSystemSettings(_ edits: [SystemSettingEdit]) async throws {
+        try await request {
+            let files = try await settingsFiles()
+            let userURL = URL(filePath: files.user.string)
+            let original = (try? String(contentsOf: userURL, encoding: .utf8)) ?? ""
+            let updated = edits.reduce(original) { document, edit in
+                TOMLPatcher.set(edit.tomlValue, forKey: edit.key, inSection: edit.section, in: document)
+            }
+
+            // Check the edited file loads, with the new values, before replacing the user's.
+            let scratch = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: scratch) }
+            let scratchFile = scratch.appending(path: "config.toml")
+            try updated.write(to: scratchFile, atomically: true, encoding: .utf8)
+            let check: ContainerSystemSettings
+            do {
+                check = try await ConfigurationLoader.load(
+                    configurationFiles: [FilePath(scratchFile.path(percentEncoded: false)), files.install]
+                ).toSystemSettings(configFileURL: userURL, configFileExists: true, hasUnappliedChanges: true)
+            } catch {
+                throw ContainerRuntimeError.requestFailed(
+                    message: "config.toml couldn't be updated automatically (\(error.localizedDescription)). Edit it by hand."
+                )
+            }
+            guard edits.allSatisfy({ $0.isApplied(in: check) }) else {
+                throw ContainerRuntimeError.requestFailed(
+                    message: "config.toml sets these values in a way the app can't change. Edit it by hand."
+                )
+            }
+
+            try FileManager.default.createDirectory(
+                at: userURL.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try updated.write(to: userURL, atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// The user's `config.toml`, the copy the running system loaded at start, and the
+    /// install's own defaults.
+    private func settingsFiles() async throws -> (user: FilePath, loaded: FilePath, install: FilePath) {
+        let health = try await ClientHealthCheck.ping(timeout: .seconds(10))
+        return (
+            user: ConfigurationLoader.configurationFile(.home),
+            loaded: ConfigurationLoader.configurationFile(
+                in: FilePath(health.appRoot.path(percentEncoded: false)), of: .appRoot
+            ),
+            install: ConfigurationLoader.configurationFile(
+                in: FilePath(health.installRoot.path(percentEncoded: false)), of: .installRoot
+            )
+        )
     }
 
     // MARK: - Image management

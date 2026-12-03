@@ -99,6 +99,10 @@ final class ContainersViewModel {
     var systemSettings: ContainerSystemSettings?
     /// Why `systemSettings` couldn't be read, other than the system not running.
     var systemSettingsError: String?
+    /// Why the last settings change couldn't be saved; cleared by the next one.
+    var systemSettingsSaveError: String?
+    /// Counts settings reloads, so editing controls can reset to the saved values.
+    private(set) var systemSettingsRevision = 0
 
     // MARK: Image state
 
@@ -766,6 +770,7 @@ final class ContainersViewModel {
     /// Reads the container system's settings. Only a running system reports where its
     /// configuration lives, so a stopped one leaves `systemSettings` nil without an error.
     func loadSystemSettings() async {
+        defer { systemSettingsRevision += 1 }
         do {
             systemSettings = try await runtime.systemSettings()
             systemSettingsError = nil
@@ -778,6 +783,18 @@ final class ContainersViewModel {
             systemSettings = nil
             systemSettingsError = error.localizedDescription
         }
+    }
+
+    /// Saves `edit` to `config.toml`, then reloads the settings so they show the new
+    /// value and the restart prompt.
+    func updateSystemSetting(_ edit: SystemSettingEdit) async {
+        do {
+            try await runtime.updateSystemSettings([edit])
+            systemSettingsSaveError = nil
+        } catch {
+            systemSettingsSaveError = error.localizedDescription
+        }
+        await loadSystemSettings()
     }
 
     /// Stops and starts the container system so it loads the edited `config.toml`.

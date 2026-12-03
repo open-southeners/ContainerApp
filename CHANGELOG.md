@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Container System settings** in Settings: the container system's own defaults from its `config.toml`, the same values `container system property list` prints. They include CPUs, memory and DNS for new containers, the local DNS domain, default registry and network subnets, the image builder's resources and Rosetta, and `container machine` defaults. Settings is read only, with buttons to open `config.toml` and, when the file has changed since the system started, to restart the container system so it applies.
+- **Container System settings** in Settings: the container system's own defaults from its `config.toml`. CPUs and memory for new containers, the image builder and `container machine` can be set with sliders up to this Mac's cores and memory. Rosetta for builds, nested virtualization and the machines' home-folder access are switches. The DNS, registry and network defaults are shown. Changes are saved to `~/.config/container/config.toml`, keeping the rest of the file, and a prompt offers to restart the container system so they apply.
 
 ### Changed
 
