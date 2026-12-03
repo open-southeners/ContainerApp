@@ -1,6 +1,21 @@
-![banner](https://opensoutheners.com/gh_card/ContainerApp?extra[apple]=macOS%20*26%2B*&extra[bird]=Swift%20*6.2*&extra[cpu]=*Apple%20silicon*)
+<p align="center">
+  <img src="docs/images/icon.png" width="128" height="128" alt="Container app icon">
+</p>
 
-**Container** is a native macOS menu-bar app and dashboard for [Apple's `container` CLI](https://github.com/apple/container). Inspect, control, and shell into containers without leaving the menu bar.
+<h1 align="center">Container</h1>
+
+<p align="center">
+  Mac application UI for <a href="https://github.com/apple/container">Apple's <code>container</code></a>.
+</p>
+
+<table align="center">
+  <tr>
+    <td><img src="docs/images/menu-bar.png" width="270" alt="The menu-bar popover: container system CPU and memory, running containers with their CPU use, stopped containers"></td>
+    <td><img src="docs/images/dashboard.png" width="485" alt="The dashboard window: the containers list and the Stats tab of a running container"></td>
+  </tr>
+</table>
+
+Inspect, control and shell into containers without leaving the menu bar.
 
 The app talks to the installed container system directly through Apple's own Swift client library (`ContainerAPIClient`, the same one the `container` CLI is built on), so containers, images and stats are shared with the CLI and `container-compose`. Apple's `container` package must still be installed: the app runs `container system start`/`stop` from it, and expects the binary at `/usr/local/bin/container` (the official package location), `/opt/homebrew/bin/container`, or a custom path configured in Settings.
 
@@ -15,34 +30,25 @@ brew install --cask open-southeners/tap/container-app
 
 ## Features
 
-### Menu-bar popover
-- System status indicator (running / stopped / not installed)
-- Up to five running containers with quick **Logs**, **Shell**, and **Stop** actions
-- **Start / Stop System** controls
-- **Show All Containers** opens the full dashboard
-- Refreshes automatically on popover open
+### Menu bar
+- Icon with the number of running containers, a CPU sparkline and memory in use
+- Container system status, with a CPU graph and memory for all containers
+- Running containers with their CPU use, and the stopped ones one click away
+- Start or stop the container system, open the dashboard or Settings, quit
 
-### Dashboard window
-- Filterable container list (All / Running / Stopped) with CPU and memory columns
-- Live stats polling every 5 seconds while the window is visible
-- Per-container detail panel with four tabs:
-  - **Overview** — image, state, ports, network
-  - **Logs** — last 100 lines with Refresh and Copy
-  - **Inspect** — raw JSON output, monospaced
-  - **Stats** — CPU % and memory
-- Actions: **Stop**, **Kill**, **Delete**, **Prune**, **Open Shell**
-
-### Compose projects
-- Register docker-compose files via a file picker; projects persist across launches
-- Per-project and per-service **Up**, **Down** (stops containers, does not remove them), and **Build** actions
-- Live per-service status derived from `container list` by matching the `<project>-<service>` naming convention
-- Last command output panel for each project
-- "Show Container" shortcut links compose services into the existing detail panel (logs, stats, inspect)
-- Full-area install prompt with `brew install container-compose` instruction when the binary is missing
+### Dashboard
+- Containers list (All / Running / Stopped) with live CPU and memory, and a search field (⌘F) for each page
+- Per-container panel with **Overview**, **Environment**, **Logs** and **Stats** tabs, plus **Shell**, **Stop**, **Kill** and **Delete**
+- Clickable details on the Overview: ports open in the browser, bind mounts in Finder, the image in Images; the ID and addresses copy
+- Stats for the last minute: CPU, memory, network and disk I/O
+- **Images**: size, whether each image is in use, inspect, delete and prune
+- **Compose**: register compose files, then **Up**, **Build** and stop whole projects or single services (needs `container-compose`)
 
 ### Settings
-- Custom CLI path override (persisted via `@AppStorage`)
-- Custom `container-compose` CLI path override
+- Container system defaults from `config.toml`: CPUs and memory for containers, the builder and `container machine`, Rosetta, DNS and network; saved changes offer a restart so they apply
+- Optional `docker` / `docker compose` shell functions that forward to the container CLIs
+- Custom paths for the `container` and `container-compose` binaries
+- **About Container** shows the version of every part of the container system, with **Copy Versions** for bug reports
 
 ## Building
 
@@ -55,6 +61,14 @@ brew install xcodegen
 # Generate the project and build
 xcodegen generate
 xcodebuild -scheme ContainerApp -destination 'platform=macOS,arch=arm64' build
+```
+
+### Demo mode
+
+Debug builds started with `CONTAINER_APP_DEMO=1` show canned containers, images and live-looking stats instead of the real container system, for screenshots and UI work:
+
+```bash
+open --env CONTAINER_APP_DEMO=1 path/to/Debug/Container.app
 ```
 
 ### Running tests
@@ -86,7 +100,7 @@ View → ContainersViewModel → ContainerRuntime → container-apiserver (XPC)
 ```
 
 - **`ContainerRuntime`** — `Sendable` protocol; two implementations: `ContainerAPIRuntime` (real) and `MockContainerRuntime` (canned data for UI work without a live runtime).
-- **`ContainerAPIRuntime`** — calls the apiserver through Apple's `ContainerAPIClient` (pinned to `apple/container` 1.5.0, which also works against 1.0+ runtimes), mirroring what each CLI command does. Library errors are mapped to typed errors (`cliNotFound`, `systemNotRunning`, `notFound`, `requestFailed`).
+- **`ContainerAPIRuntime`** — calls the apiserver through Apple's `ContainerAPIClient` (pinned to `apple/container` 1.7.1; 1.x clients have worked against 1.0+ runtimes), mirroring what each CLI command does. Library errors are mapped to typed errors (`cliNotFound`, `systemNotRunning`, `notFound`, `requestFailed`).
 - **`ContainerSystemCLI`** — runs `container system start`/`stop` via `ProcessRunner` (they register the installed apiserver with launchd). Discovers the binary in order: UserDefaults override → `/usr/local/bin` → `/opt/homebrew/bin` → `which`.
 - **`ComposeRuntime`** / **`ContainerComposeCLIRuntime`** — separate seam for `container-compose`. Own binary discovery chain keyed by `containerComposeCLIPath` in UserDefaults. `down` is absent by design (see CLAUDE.md); stop/teardown uses `ContainerRuntime.stop(id:)` on matched containers.
 - **`ComposeFileParser`** — parses compose YAML with Yams (the app's first SwiftPM dependency) to get accurate service lists before first `up`. Lenient: unknown keys ignored, null service bodies allowed.
@@ -106,7 +120,8 @@ ContainerApp/
   ViewModels/ContainersViewModel.swift
   Views/
     MenuBar/                     # popover views
-    Dashboard/                   # window views (sidebar, table, detail panel, tabs, compose)
+    Dashboard/                   # window views (sidebar, table, detail panel, tabs, images, compose, settings)
+    About/                       # About Container window
     Shared/                      # ErrorBannerView, EmptyStateView, state colours
   Utilities/                     # TerminalLauncher, ComposeFileParser, ComposeProjectStore
 ContainerAppTests/               # Swift Testing suites
@@ -126,4 +141,4 @@ project.yml                      # XcodeGen spec — edit this, not the .xcodepr
 
 Container is released under the [MIT License](LICENSE).
 
-Container is an independent, standalone UI application and is **not affiliated with or endorsed by Apple**. The built app links Apple's [`container`](https://github.com/apple/container) client libraries and [`containerization`](https://github.com/apple/containerization), both licensed under the [Apache License 2.0](https://github.com/apple/container/blob/main/LICENSE), together with their open-source dependencies (SwiftNIO, gRPC Swift, SwiftProtobuf and others, under their own licenses). Their license texts and NOTICE files ship inside the app as `ThirdPartyNotices.txt` (Settings → About → **Open Source Licenses**), generated by `scripts/generate-third-party-notices.py`. The `container` runtime itself is not bundled: the app talks to the separately installed `container-apiserver` and runs the separately installed `container` CLI.
+Container is an independent, standalone UI application and is **not affiliated with or endorsed by Apple**. The built app links Apple's [`container`](https://github.com/apple/container) client libraries and [`containerization`](https://github.com/apple/containerization), both licensed under the [Apache License 2.0](https://github.com/apple/container/blob/main/LICENSE), together with their open-source dependencies (SwiftNIO, gRPC Swift, SwiftProtobuf and others, under their own licenses). Their license texts and NOTICE files ship inside the app as `ThirdPartyNotices.txt` (Settings → **Open Source Licenses**, or **Acknowledgments** in About Container), generated by `scripts/generate-third-party-notices.py`. The `container` runtime itself is not bundled: the app talks to the separately installed `container-apiserver` and runs the separately installed `container` CLI.
