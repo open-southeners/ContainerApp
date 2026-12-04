@@ -45,8 +45,9 @@ suite with `-only-testing:ContainerAppTests/<SuiteOrTestName>`.
   bundle as a folder reference.
 - `ContainerAPIRuntimeIntegrationTests` — gated behind a synchronous availability check
   (CLI present **and** `container system status` exits 0); skips cleanly otherwise and creates
-  real scratch containers when it runs. **Never call `pruneContainers()` there** — it deletes
-  every stopped container on the developer's machine, not just the test's.
+  real scratch containers when it runs. **Never prune there** (calling `prune(_:)` with a
+  real preview, or `pruneImages()`): that deletes every stopped container or dangling image on
+  the developer's machine, not just the test's. `prunePreview` is read-only and fine.
 
 ## Versioning & releases
 
@@ -138,6 +139,14 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   `updateSystemSettings(_:)` edits the file line by line with `TOMLPatcher` (one `key = value` per
   `[table]`, everything else kept), then loads the result with `ConfigurationLoader` and refuses to
   save unless every edit reads back. Sliders are capped at the host's cores and memory.
+- **Prune** — `prunePreview(_:)` lists what a prune would delete with sizes: stopped
+  containers measured as the allocated size of `<appRoot>/containers/<id>` (the library's
+  `FileManager.allocatedSize`, so sparse `rootfs.ext4` counts only what it holds), dangling
+  images with their compressed size (a lower bound; their unpacked snapshots are freed by
+  `cleanUpOrphanedBlobs` too). `PruneSheet` shows it; confirming deletes exactly the
+  previewed containers one by one via `delete(id:)` (there is no `pruneContainers` any more)
+  and images through `pruneImages()`. The result goes in `pruneSummary`, shown by
+  `PruneSummaryBanner` on both pages.
 - **About window** (`Views/About/AboutView.swift`) replaces the standard About panel via
   `CommandGroup(replacing: .appInfo)`. `componentVersions()` never throws: services from the
   health ping, CLI from `container --version` (the discovered binary, which may differ from the

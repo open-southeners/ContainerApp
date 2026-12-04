@@ -229,8 +229,8 @@ private final class FailingStopMockRuntime: ContainerRuntime {
         try await inner.delete(id: id)
     }
 
-    func pruneContainers() async throws {
-        try await inner.pruneContainers()
+    func prunePreview(_ kind: PruneKind) async throws -> PrunePreview {
+        try await inner.prunePreview(kind)
     }
 
     func startSystem() async throws {

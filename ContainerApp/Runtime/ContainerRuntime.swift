@@ -11,8 +11,10 @@ protocol ContainerRuntime: Sendable {
     func stop(id: String) async throws
     func kill(id: String) async throws
     func delete(id: String) async throws
-    /// Removes all stopped containers (`container prune`).
-    func pruneContainers() async throws
+    /// What a prune of `kind` would delete, with the disk space each item holds.
+    /// Stopped containers are deleted one by one from this list (`delete(id:)`), so
+    /// the user confirms exactly what goes; dangling images go through `pruneImages()`.
+    func prunePreview(_ kind: PruneKind) async throws -> PrunePreview
     func startSystem() async throws
     func stopSystem() async throws
     func systemStatus() async throws -> ContainerSystemStatus

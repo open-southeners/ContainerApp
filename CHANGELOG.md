@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Prune shows the space you'll get back** before you confirm: the sheet lists every stopped container with the disk space it takes and every dangling image with its size, plus the total. Only the containers listed are deleted, and afterwards a banner says how much space was freed.
+
 ## [1.5.1] - 2026-12-03
 
 ### Changed

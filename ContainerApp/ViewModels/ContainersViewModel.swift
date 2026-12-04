@@ -120,8 +120,8 @@ final class ContainersViewModel {
     }
     /// `container image inspect` for the selected image: its JSON and details.
     var imageInspection: ImageInspection?
-    /// Transient summary line from the most recent `container image prune` run,
-    /// e.g. `"Reclaimed Zero KB in disk space"`.  Cleared when the user dismisses.
+    /// Transient result of the most recent prune, e.g. `"Reclaimed 12 MB in disk space"`
+    /// or `"Deleted 2 containers and freed 4.6 GB"`.  Cleared when the user dismisses.
     var pruneSummary: String?
 
     // MARK: Compose state
@@ -892,17 +892,59 @@ final class ContainersViewModel {
         TerminalLauncher.open(command: command)
     }
 
-    func prune() async {
-        do {
-            try await runtime.pruneContainers()
-            errorMessage = nil
-            await refresh()
-            if selectedContainer == nil {
-                selectedContainerID = nil
-            }
-        } catch {
-            handle(error)
+    // MARK: Prune
+
+    /// What a prune of `kind` would delete, with sizes, for the confirmation sheet.
+    func prunePreview(_ kind: PruneKind) async throws -> PrunePreview {
+        try await runtime.prunePreview(kind)
+    }
+
+    /// Deletes what `preview` listed and puts the space freed in `pruneSummary`.
+    ///
+    /// Stopped containers are deleted one by one, so only what the user confirmed goes:
+    /// one started since the preview fails to delete and is reported, one already gone
+    /// is skipped.  Dangling images go through `pruneImages()`, whose summary is the
+    /// runtime's own count of what it reclaimed.
+    func prune(_ preview: PrunePreview) async {
+        guard preview.kind == .stoppedContainers else {
+            await pruneImages()
+            return
         }
+        var freedBytes: Int64 = 0
+        var deleted = 0
+        var failed: [String] = []
+        for candidate in preview.candidates {
+            do {
+                try await runtime.delete(id: candidate.id)
+                freedBytes += candidate.sizeBytes ?? 0
+                deleted += 1
+            } catch ContainerRuntimeError.notFound {
+                continue
+            } catch ContainerRuntimeError.systemNotRunning {
+                handle(ContainerRuntimeError.systemNotRunning)
+                return
+            } catch ContainerRuntimeError.cliNotFound {
+                handle(ContainerRuntimeError.cliNotFound)
+                return
+            } catch {
+                failed.append(candidate.name)
+            }
+        }
+        await refresh()
+        if selectedContainer == nil {
+            selectedContainerID = nil
+        }
+        // After the refresh, which clears `errorMessage` when it succeeds.
+        pruneSummary = deleted > 0 ? Self.containerPruneSummary(deleted: deleted, freedBytes: freedBytes) : nil
+        if !failed.isEmpty {
+            errorMessage = "Couldn't delete \(failed.joined(separator: ", "))."
+        }
+    }
+
+    /// e.g. "Deleted 2 containers and freed 4.6 GB".
+    nonisolated static func containerPruneSummary(deleted: Int, freedBytes: Int64) -> String {
+        let containers = deleted == 1 ? "1 container" : "\(deleted) containers"
+        return "Deleted \(containers) and freed \(DiskSizeFormat.bytes(freedBytes))"
     }
 
     // MARK: Image actions

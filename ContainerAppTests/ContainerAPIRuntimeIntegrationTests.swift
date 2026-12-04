@@ -69,8 +69,8 @@ struct ContainerAPIRuntimeIntegrationTests {
     /// Lifecycle: run → list (running) → logs → inspect → stats → stop → list (stopped)
     /// → start → list (running) → stop → delete → gone.
     ///
-    /// `pruneContainers()` is deliberately not called: it deletes **every** stopped
-    /// container on the machine, not just this test's.
+    /// Only the prune *preview* is checked (read-only): pruning deletes **every**
+    /// stopped container on the machine, not just this test's.
     @Test("Lifecycle: run → list → logs → inspect → stats → stop → start → delete", .timeLimit(.minutes(2)))
     func lifecycle() async throws {
         let name = uniqueContainerName(suffix: "1")
@@ -124,6 +124,12 @@ struct ContainerAPIRuntimeIntegrationTests {
         let sc = try #require(stoppedContainer, "Container '\(name)' should still appear after stop")
         #expect(sc.state != .running,
                 "Container '\(name)' should not be running after stop, got \(sc.state)")
+
+        // --- 5b. the prune preview lists it with the space its folder takes ---
+        let preview = try await runtime.prunePreview(.stoppedContainers)
+        let candidate = try #require(preview.candidates.first(where: { $0.id == name }),
+                                     "Stopped container '\(name)' should be a prune candidate")
+        #expect((candidate.sizeBytes ?? 0) > 0, "The prune preview should measure '\(name)' on disk")
 
         // --- 6. start(id:) brings it back ---
         try await runtime.start(id: name)

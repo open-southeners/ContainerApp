@@ -4,7 +4,8 @@ import SwiftUI
 struct ContainersDashboardView: View {
     @Environment(ContainersViewModel.self) private var model
 
-    @State private var isShowingPruneConfirmation = false
+    /// The prune whose confirmation sheet is showing.
+    @State private var pruneKind: PruneKind?
 
     /// `true` when the sidebar is showing the Images section.
     private var isImagesSection: Bool {
@@ -61,13 +62,13 @@ struct ContainersDashboardView: View {
                 }
                 .disabled(true)
 
-                // The Prune button label and confirmation text adapt to the active section:
+                // The Prune button and its sheet adapt to the active section:
                 // Images section → prune dangling images; all other sections → prune stopped containers.
                 // Hidden for the Compose section — no compose-level prune operation exists;
                 // project removal is handled inside ComposeProjectsView.
                 if !isComposeSection {
                     Button {
-                        isShowingPruneConfirmation = true
+                        pruneKind = isImagesSection ? .danglingImages : .stoppedContainers
                     } label: {
                         Label(
                             isImagesSection ? "Prune Images" : "Prune",
@@ -77,19 +78,8 @@ struct ContainersDashboardView: View {
                 }
             }
         }
-        .confirmationDialog(
-            isImagesSection ? "Remove dangling images?" : "Remove all stopped containers?",
-            isPresented: $isShowingPruneConfirmation
-        ) {
-            if isImagesSection {
-                Button("Prune Images", role: .destructive) {
-                    Task { await model.pruneImages() }
-                }
-            } else {
-                Button("Prune", role: .destructive) {
-                    Task { await model.prune() }
-                }
-            }
+        .sheet(item: $pruneKind) { kind in
+            PruneSheet(kind: kind)
         }
         .task {
             // Initial full refresh (shows isLoading indicator)

@@ -57,20 +57,16 @@ actor MockStore {
         containers.removeAll { $0.id == id }
     }
 
-    func prune() {
-        containers.removeAll { $0.state != .running }
-    }
-
     func deleteImage(reference: String) {
         images.removeAll { $0.reference == reference }
     }
 
-    /// Removes only images not referenced by any container and returns a plausible
+    /// Removes untagged images that no container uses and returns a plausible
     /// "Reclaimed … in disk space" summary string.
     func pruneImages(containerRefs: Set<String>) -> String {
         var reclaimedBytes: Int64 = 0
         images.removeAll { image in
-            guard !containerRefs.contains(image.reference) else { return false }
+            guard image.tag == nil, !containerRefs.contains(image.reference) else { return false }
             reclaimedBytes += image.sizeBytes ?? 0
             return true
         }
@@ -227,6 +223,18 @@ final class MockContainerRuntime: ContainerRuntime {
                 digestShort: "e7c156d9f054",
                 createdAt: cal.date(byAdding: .day, value: -30, to: now),
                 sizeBytes: 2_100_000,
+                architectures: ["arm64"]
+            ),
+            // A dangling image left behind by a rebuild, so Prune Images has
+            // something to show.
+            ImageSummary(
+                id: "09e378f1b276d4e0e2a8c5b3e1d9f7a6b8c0e2d4f6a8c0e2d4f6a8c0e2d4f6",
+                reference: "docker.io/library/node@sha256:09e378f1b276d4e0e2a8c5b3e1d9f7a6b8c0e2d4f6a8c0e2d4f6a8c0e2d4f6",
+                displayName: "node",
+                tag: nil,
+                digestShort: "09e378f1b276",
+                createdAt: cal.date(byAdding: .day, value: -21, to: now),
+                sizeBytes: 389_500_000,
                 architectures: ["arm64"]
             ),
             // One unused image — no container references this ref;
@@ -483,10 +491,35 @@ final class MockContainerRuntime: ContainerRuntime {
         await store.delete(id: id)
     }
 
-    func pruneContainers() async throws {
-        try await Task.sleep(for: .milliseconds(200))
-        await store.prune()
+    /// Stopped containers with canned disk sizes, or untagged images unused by any
+    /// container with their listed size.
+    func prunePreview(_ kind: PruneKind) async throws -> PrunePreview {
+        try await Task.sleep(for: .milliseconds(400))
+        switch kind {
+        case .stoppedContainers:
+            let stopped = await store.list().filter { $0.state != .running }
+            return PrunePreview(kind: kind, candidates: stopped.map {
+                PruneCandidate(
+                    id: $0.id, name: $0.name, detail: $0.image,
+                    sizeBytes: Self.fakeDiskSizes[$0.id] ?? 268_435_456
+                )
+            })
+        case .danglingImages:
+            let containerRefs = Set(await store.list().compactMap(\.imageReference))
+            let dangling = await store.listImages().filter {
+                $0.tag == nil && !containerRefs.contains($0.reference)
+            }
+            return PrunePreview(kind: kind, candidates: dangling.map {
+                PruneCandidate(id: $0.reference, name: $0.displayName, detail: $0.digestShort, sizeBytes: $0.sizeBytes)
+            })
+        }
     }
+
+    /// Disk space held by the seed containers, as `prunePreview` reports it.
+    private static let fakeDiskSizes: [String: Int64] = [
+        "d4e5f6a1b2c3": 1_412_000_000,
+        "e5f6a1b2c3d4": 3_160_000_000,
+    ]
 
     func startSystem() async throws {
         try await Task.sleep(for: .milliseconds(500))

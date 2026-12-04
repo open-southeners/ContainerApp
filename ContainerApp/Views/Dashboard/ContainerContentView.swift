@@ -62,6 +62,8 @@ struct ContainerContentView: View {
                     }
                 }
 
+                PruneSummaryBanner()
+
                 if model.filteredContainers.isEmpty, !model.containerSearchText.isEmpty {
                     ContentUnavailableView.search(text: model.containerSearchText)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)

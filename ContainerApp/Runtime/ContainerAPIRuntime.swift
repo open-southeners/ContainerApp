@@ -286,23 +286,55 @@ final class ContainerAPIRuntime: ContainerRuntime {
         }
     }
 
-    /// Deletes every stopped container, like `container prune`.  Containers that
-    /// fail to delete are reported together after the rest have been removed.
-    func pruneContainers() async throws {
+    /// Stopped containers with the space their folder in the app root takes, or
+    /// dangling images with their compressed size (the unpacked snapshots aren't
+    /// counted, so the image total is a lower bound).
+    func prunePreview(_ kind: PruneKind) async throws -> PrunePreview {
         try await request {
-            var failures: [String] = []
-            for container in try await containerSnapshots(status: .stopped) {
-                do {
-                    try await client.delete(id: container.id, force: false)
-                } catch {
-                    failures.append(container.id)
+            switch kind {
+            case .stoppedContainers:
+                let health = try await ClientHealthCheck.ping(timeout: .seconds(10))
+                let root = health.appRoot.appending(path: "containers", directoryHint: .isDirectory)
+                let containers = try await containerSnapshots(status: .stopped)
+                    .map { ManagedContainer($0).toContainerSummary() }
+                let sizes = await Self.allocatedSizes(of: containers.map(\.id), in: root)
+                return PrunePreview(kind: kind, candidates: containers.map {
+                    PruneCandidate(id: $0.id, name: $0.name, detail: $0.image, sizeBytes: sizes[$0.id])
+                })
+            case .danglingImages:
+                let config = try await systemConfig()
+                var candidates: [PruneCandidate] = []
+                for image in try await userImages(config) where !Self.hasTag(image.reference) {
+                    let summary = try await image.toImageResource(containerSystemConfig: config).toImageSummary()
+                    candidates.append(PruneCandidate(
+                        id: summary.reference, name: summary.displayName,
+                        detail: summary.digestShort, sizeBytes: summary.sizeBytes
+                    ))
+                }
+                return PrunePreview(kind: kind, candidates: candidates)
+            }
+        }
+    }
+
+    /// Allocated bytes of each container's folder (sparse disk images count only
+    /// what they hold), measured concurrently.
+    /// A folder that doesn't exist is left out.
+    private static func allocatedSizes(of ids: [String], in root: URL) async -> [String: Int64] {
+        await withTaskGroup(of: (String, Int64?).self) { group in
+            for id in ids {
+                group.addTask {
+                    let folder = root.appending(path: id, directoryHint: .isDirectory)
+                    guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) else {
+                        return (id, nil)
+                    }
+                    return (id, Int64(clamping: FileManager.default.allocatedSize(of: folder)))
                 }
             }
-            if !failures.isEmpty {
-                throw ContainerRuntimeError.requestFailed(
-                    message: "failed to delete \(failures.joined(separator: ", "))"
-                )
+            var sizes: [String: Int64] = [:]
+            for await (id, size) in group {
+                if let size { sizes[id] = size }
             }
+            return sizes
         }
     }
 
