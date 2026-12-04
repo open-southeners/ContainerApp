@@ -30,6 +30,12 @@ struct ContainerContentView: View {
             }
             .searchable(text: $model.volumeSearchText, placement: .toolbar, prompt: "Search Volumes")
             .searchFocused($isSearchFocused)
+        case .networks:
+            SystemStatusGate {
+                NetworksView()
+            }
+            .searchable(text: $model.networkSearchText, placement: .toolbar, prompt: "Search Networks")
+            .searchFocused($isSearchFocused)
         case .compose:
             SystemStatusGate {
                 ComposeProjectsView()

@@ -35,6 +35,7 @@ struct PrunePreviewTests {
         #expect(PruneResult(containers: 2, volumes: 3, images: 1, freedBytes: 1).summary
                 .hasPrefix("Deleted 2 containers, 3 volumes and 1 image and freed "))
         #expect(PruneResult().isEmpty)
+        #expect(PruneResult(networks: 1).summary == "Deleted 1 network")
     }
 
     @Test("Unchecking containers also keeps the volumes only they use")
@@ -101,7 +102,9 @@ struct PrunePreviewTests {
     func everything() async throws {
         let vm = ContainersViewModel(runtime: MockContainerRuntime())
         let preview = try await vm.prunePreview(.everything)
-        #expect(preview.categories == [.containers, .volumes, .images])
+        #expect(preview.categories == [.containers, .volumes, .networks, .images])
+        #expect(Set(preview.candidates(in: .networks).map(\.id)) == ["migrations", "staging"])
+        #expect(!preview.hasUnmeasuredSizes, "Networks have no size but don't count as unmeasured")
         let cache = try #require(preview.candidates.first { $0.id == "worker-cache" })
         #expect(cache.requires == ["d4e5f6a1b2c3"])
         #expect(!preview.candidates.contains { $0.id == "pgdata" })
@@ -109,8 +112,9 @@ struct PrunePreviewTests {
         await vm.prune(preview)
         #expect(vm.containers.allSatisfy { $0.state == .running })
         #expect(Set(vm.volumes.map(\.name)) == ["pgdata", "redis-data"])
+        #expect(Set(vm.networks.map(\.name)) == ["default", "backend"])
         #expect(!vm.images.contains { $0.displayName == "node" })
-        #expect(vm.pruneSummary?.hasPrefix("Deleted 2 containers, 3 volumes and 1 image and freed ") == true)
+        #expect(vm.pruneSummary?.hasPrefix("Deleted 2 containers, 3 volumes, 2 networks and 1 image and freed ") == true)
         #expect(vm.errorMessage == nil)
     }
 
@@ -144,5 +148,43 @@ struct PrunePreviewTests {
         await vm.deleteVolume(try #require(vm.volumes.first { $0.name == "scratch" }))
         #expect(!vm.volumes.contains { $0.name == "scratch" })
         #expect(vm.selectedVolumeName == nil)
+    }
+
+    @Test("The network preview skips the built-in network and ones containers use", .timeLimit(.minutes(1)))
+    @MainActor
+    func unusedNetworks() async throws {
+        let vm = ContainersViewModel(runtime: MockContainerRuntime())
+        let preview = try await vm.prunePreview(.unusedNetworks)
+        #expect(preview.candidates.map(\.name) == ["staging"])
+
+        await vm.prune(preview)
+        #expect(Set(vm.networks.map(\.name)) == ["default", "backend", "migrations"])
+        #expect(vm.pruneSummary == "Deleted 1 network")
+    }
+
+    @Test("Networks are created, show their containers, and refuse deletion when built-in or in use", .timeLimit(.minutes(1)))
+    @MainActor
+    func networkActions() async throws {
+        let vm = ContainersViewModel(runtime: MockContainerRuntime())
+        await vm.refresh()
+        let backend = try #require(vm.networks.first { $0.name == "backend" })
+        #expect(backend.members.map(\.containerID) == ["b2c3d4e5f6a1", "c3d4e5f6a1b2"])
+        #expect(backend.members.allSatisfy { $0.ipv4Address != nil })
+        // A stopped member has no address.
+        let migrations = try #require(vm.networks.first { $0.name == "migrations" })
+        #expect(migrations.members.first?.ipv4Address == nil)
+
+        #expect(await vm.createNetwork(named: "scratch", mode: .hostOnly, ipv4Subnet: " "))
+        #expect(vm.selectedNetworkName == "scratch")
+        #expect(vm.networks.first { $0.name == "scratch" }?.mode == .hostOnly)
+
+        await vm.deleteNetwork(try #require(vm.networks.first { $0.name == "default" }))
+        #expect(vm.errorMessage?.contains("built-in") == true)
+        await vm.deleteNetwork(backend)
+        #expect(vm.networks.contains { $0.name == "backend" })
+
+        await vm.deleteNetwork(try #require(vm.networks.first { $0.name == "scratch" }))
+        #expect(!vm.networks.contains { $0.name == "scratch" })
+        #expect(vm.selectedNetworkName == nil)
     }
 }

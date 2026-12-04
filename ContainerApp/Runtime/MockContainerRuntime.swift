@@ -6,6 +6,12 @@ actor MockStore {
     var containers: [ContainerSummary] = MockContainerRuntime.seedContainers
     var images: [ImageSummary] = MockContainerRuntime.seedImages
     var volumes: [VolumeSummary] = MockContainerRuntime.seedVolumes
+    var networks: [NetworkSummary] = MockContainerRuntime.seedNetworks
+    var dnsDomains: [String] = ["dev.local", "test"]
+    var settings: ContainerSystemSettings = .mock
+
+    func setDNSDomains(_ domains: [String]) { dnsDomains = domains.sorted() }
+    func setSettings(_ settings: ContainerSystemSettings) { self.settings = settings }
 
     func list() -> [ContainerSummary] { containers }
     func listImages() -> [ImageSummary] { images }
@@ -81,6 +87,50 @@ actor MockStore {
             volume.usedBy = volume.usedBy.filter(ids.contains)
             return volume
         }
+    }
+
+    /// Networks, with members limited to the containers that still exist and an
+    /// address only for the running ones.
+    func listNetworks() -> [NetworkSummary] {
+        let byID = Dictionary(containers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return networks.map { network in
+            var network = network
+            network.members = network.members.compactMap { member in
+                guard let container = byID[member.containerID] else { return nil }
+                return NetworkSummary.Member(
+                    containerID: member.containerID,
+                    ipv4Address: container.state == .running ? member.ipv4Address : nil
+                )
+            }
+            return network
+        }
+    }
+
+    func createNetwork(name: String, mode: NetworkSummary.Mode, ipv4Subnet: String?) throws {
+        guard !networks.contains(where: { $0.name == name }) else {
+            throw ContainerRuntimeError.requestFailed(message: "network '\(name)' already exists")
+        }
+        let third = 64 + networks.count + 1
+        let subnet = ipv4Subnet ?? "192.168.\(third).0/24"
+        let base = subnet.split(separator: "/").first.map(String.init) ?? subnet
+        networks.append(NetworkSummary(
+            name: name, mode: mode, ipv4Subnet: subnet,
+            ipv4Gateway: base.split(separator: ".").dropLast().joined(separator: ".") + ".1",
+            ipv6Subnet: nil, createdAt: Date(), labels: [:], isBuiltin: false, members: []
+        ))
+    }
+
+    func deleteNetwork(name: String) throws {
+        guard let network = listNetworks().first(where: { $0.name == name }) else {
+            throw ContainerRuntimeError.notFound(id: name)
+        }
+        guard !network.isBuiltin else {
+            throw ContainerRuntimeError.requestFailed(message: "\(name) is the built-in network and can't be deleted")
+        }
+        guard !network.isInUse else {
+            throw ContainerRuntimeError.requestFailed(message: "network \(name) has containers attached")
+        }
+        networks.removeAll { $0.name == name }
     }
 
     func createVolume(name: String) throws {
@@ -485,10 +535,49 @@ final class MockContainerRuntime: ContainerRuntime {
         return ContainerInspection(json: Self.fakeInspect(for: container), details: Self.fakeDetails(for: container))
     }
 
-    func logs(id: String, lines: Int) async throws -> String {
-        try await Task.sleep(for: .milliseconds(200))
-        return Self.fakeLogs[id] ?? "(no logs available for \(id))"
+    /// The canned log, plus a request line every 2 seconds for running containers so
+    /// following can be seen. The offset counts lines rather than bytes.
+    func readLog(id: String, source: LogSource, after offset: UInt64?, tail: Int) async throws -> LogChunk {
+        try await Task.sleep(for: .milliseconds(100))
+        guard let container = await store.list().first(where: { $0.id == id }) else {
+            throw ContainerRuntimeError.notFound(id: id)
+        }
+        var lines: [String]
+        switch source {
+        case .boot:
+            lines = Self.fakeBootLog
+        case .output:
+            lines = (Self.fakeLogs[id] ?? "").split(separator: "\n").map(String.init)
+            if container.state == .running {
+                let start = Self.logClockStart
+                let count = Int(Date().timeIntervalSince(start) / 2)
+                let paths = ["/", "/health", "/api/items", "/api/items/42", "/metrics"]
+                let formatter = ISO8601DateFormatter()
+                lines += (0..<count).map { tick in
+                    let time = formatter.string(from: start.addingTimeInterval(Double(tick) * 2))
+                    let path = paths[tick % paths.count]
+                    return "\(time) 192.168.64.1 \"GET \(path) HTTP/1.1\" 200 \(120 + (tick * 37) % 900)"
+                }
+            }
+        }
+        let total = UInt64(lines.count)
+        if let offset, offset <= total {
+            return LogChunk(lines: Array(lines[Int(offset)...]), offset: total, restarted: false)
+        }
+        return LogChunk(lines: Array(lines.suffix(tail)), offset: total, restarted: offset != nil)
     }
+
+    /// When the demo's generated log lines start.
+    private static let logClockStart = Date()
+
+    private static let fakeBootLog: [String] = [
+        "[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x610f0000]",
+        "[    0.000000] Linux version 6.18.15 (root@buildkitsandbox) #1 SMP",
+        "[    0.000000] Machine model: Apple Virtualization",
+        "[    0.012411] virtio_blk virtio1: [vda] 1048576 512-byte logical blocks (537 MB/512 MiB)",
+        "[    0.051230] EXT4-fs (vda): mounted filesystem with ordered data mode",
+        "[    0.090117] vminitd: starting init process",
+    ]
 
     func stats(id: String?) async throws -> [ContainerStats] {
         try await Task.sleep(for: .milliseconds(200))
@@ -544,6 +633,18 @@ final class MockContainerRuntime: ContainerRuntime {
                 )
             }
         }
+        func networkCandidates(deleting ids: Set<String>) async -> [PruneCandidate] {
+            await store.listNetworks().compactMap { network in
+                let users = Set(network.members.map(\.containerID))
+                guard !network.isBuiltin, users.isSubset(of: ids) else { return nil }
+                let names = containers.filter { users.contains($0.id) }.map(\.name).sorted()
+                return PruneCandidate(
+                    id: network.name, category: .networks, name: network.name,
+                    detail: names.isEmpty ? network.ipv4Subnet : "Used by \(names.joined(separator: ", "))",
+                    sizeBytes: nil, requires: users
+                )
+            }
+        }
         let containerRefs = Set(containers.compactMap(\.imageReference))
         let imageCandidates = await store.listImages()
             .filter { $0.tag == nil && !containerRefs.contains($0.reference) }
@@ -558,11 +659,15 @@ final class MockContainerRuntime: ContainerRuntime {
             return PrunePreview(kind: kind, candidates: containerCandidates)
         case .unusedVolumes:
             return PrunePreview(kind: kind, candidates: await volumeCandidates(deleting: []))
+        case .unusedNetworks:
+            return PrunePreview(kind: kind, candidates: await networkCandidates(deleting: []))
         case .danglingImages:
             return PrunePreview(kind: kind, candidates: imageCandidates)
         case .everything:
-            let volumes = await volumeCandidates(deleting: Set(stopped.map(\.id)))
-            return PrunePreview(kind: kind, candidates: containerCandidates + volumes + imageCandidates)
+            let deleting = Set(stopped.map(\.id))
+            let volumes = await volumeCandidates(deleting: deleting)
+            let networks = await networkCandidates(deleting: deleting)
+            return PrunePreview(kind: kind, candidates: containerCandidates + volumes + networks + imageCandidates)
         }
     }
 
@@ -589,12 +694,79 @@ final class MockContainerRuntime: ContainerRuntime {
 
     func systemSettings() async throws -> ContainerSystemSettings {
         try await Task.sleep(for: .milliseconds(200))
-        return .mock
+        return await store.settings
     }
 
+    /// Only the local DNS domain is kept; other edits are ignored.
     func updateSystemSettings(_ edits: [SystemSettingEdit]) async throws {
         try await Task.sleep(for: .milliseconds(200))
-        // No-op in mock
+        var settings = await store.settings
+        for case .localDNSDomain(let domain) in edits {
+            settings.localDNSDomain = domain
+            settings.configFileExists = true
+            settings.hasUnappliedChanges = true
+        }
+        await store.setSettings(settings)
+    }
+
+    // MARK: - Disk usage and DNS
+
+    func diskUsage() async throws -> DiskUsageSummary {
+        try await Task.sleep(for: .milliseconds(300))
+        let containers = await store.list()
+        let images = await store.listImages()
+        let volumes = await store.listVolumes()
+        let imageBytes = images.reduce(Int64(0)) { $0 + ($1.sizeBytes ?? 0) }
+        let danglingBytes = images.filter { $0.tag == nil }.reduce(Int64(0)) { $0 + ($1.sizeBytes ?? 0) }
+        let volumeBytes = volumes.reduce(Int64(0)) { $0 + ($1.sizeBytes ?? 0) }
+        let unusedVolumeBytes = volumes.filter { $0.usedBy.isEmpty }.reduce(Int64(0)) { $0 + ($1.sizeBytes ?? 0) }
+        let stoppedBytes = Self.fakeDiskSizes.filter { id, _ in containers.contains { $0.id == id } }.values.reduce(0, +)
+        let containerRefs = Set(containers.compactMap(\.imageReference))
+        return DiskUsageSummary(
+            images: .init(
+                count: images.count,
+                active: images.filter { containerRefs.contains($0.reference) }.count,
+                sizeBytes: imageBytes,
+                reclaimableBytes: danglingBytes
+            ),
+            containers: .init(
+                count: containers.count,
+                active: containers.filter { $0.state == .running }.count,
+                sizeBytes: stoppedBytes + 2_310_000_000,
+                reclaimableBytes: stoppedBytes
+            ),
+            volumes: .init(
+                count: volumes.count,
+                active: volumes.filter { !$0.usedBy.isEmpty }.count,
+                sizeBytes: volumeBytes,
+                reclaimableBytes: unusedVolumeBytes
+            ),
+            dataFolder: URL(filePath: NSHomeDirectory())
+                .appending(path: "Library/Application Support/com.apple.container")
+        )
+    }
+
+    func listDNSDomains() async throws -> [String] {
+        try await Task.sleep(for: .milliseconds(100))
+        return await store.dnsDomains
+    }
+
+    func createDNSDomain(_ domain: String) async throws {
+        try await Task.sleep(for: .milliseconds(400))
+        guard LocalDNSDomains.isValid(domain) else {
+            throw ContainerRuntimeError.requestFailed(message: "“\(domain)” isn't a valid domain name.")
+        }
+        var domains = await store.dnsDomains
+        guard !domains.contains(domain) else {
+            throw ContainerRuntimeError.requestFailed(message: "The domain \(domain) already exists.")
+        }
+        domains.append(domain)
+        await store.setDNSDomains(domains)
+    }
+
+    func deleteDNSDomain(_ domain: String) async throws {
+        try await Task.sleep(for: .milliseconds(400))
+        await store.setDNSDomains(await store.dnsDomains.filter { $0 != domain })
     }
 
     func componentVersions() async -> ContainerComponentVersions {
@@ -671,6 +843,55 @@ final class MockContainerRuntime: ContainerRuntime {
         try await store.deleteVolume(name: name)
     }
 
+    // MARK: - Network management
+
+    func listNetworks() async throws -> [NetworkSummary] {
+        try await Task.sleep(for: .milliseconds(200))
+        return await store.listNetworks()
+    }
+
+    func createNetwork(name: String, mode: NetworkSummary.Mode, ipv4Subnet: String?) async throws {
+        try await Task.sleep(for: .milliseconds(200))
+        try await store.createNetwork(name: name, mode: mode, ipv4Subnet: ipv4Subnet)
+    }
+
+    func deleteNetwork(name: String) async throws {
+        try await Task.sleep(for: .milliseconds(200))
+        try await store.deleteNetwork(name: name)
+    }
+
+    /// Demo networks: the built-in one, one shared by running containers and the
+    /// stopped worker, one only the stopped old-migrate uses, and an unused one.
+    fileprivate static let seedNetworks: [NetworkSummary] = {
+        let now = Date()
+        func date(_ days: Int) -> Date? { Calendar.current.date(byAdding: .day, value: -days, to: now) }
+        func member(_ id: String, _ address: String) -> NetworkSummary.Member {
+            NetworkSummary.Member(containerID: id, ipv4Address: address)
+        }
+        return [
+            NetworkSummary(
+                name: "default", mode: .nat, ipv4Subnet: "192.168.64.0/24", ipv4Gateway: "192.168.64.1",
+                ipv6Subnet: "fd7a:9f3c:41e2::/64", createdAt: date(40),
+                labels: ["com.apple.container.resource.role": "builtin"], isBuiltin: true,
+                members: [member("a1b2c3d4e5f6", "192.168.64.2"), member("d4e5f6a1b2c3", "192.168.64.5")]
+            ),
+            NetworkSummary(
+                name: "backend", mode: .nat, ipv4Subnet: "192.168.65.0/24", ipv4Gateway: "192.168.65.1",
+                ipv6Subnet: nil, createdAt: date(12), labels: [:], isBuiltin: false,
+                members: [member("b2c3d4e5f6a1", "192.168.65.2"), member("c3d4e5f6a1b2", "192.168.65.3")]
+            ),
+            NetworkSummary(
+                name: "migrations", mode: .hostOnly, ipv4Subnet: "192.168.66.0/24", ipv4Gateway: "192.168.66.1",
+                ipv6Subnet: nil, createdAt: date(9), labels: [:], isBuiltin: false,
+                members: [member("e5f6a1b2c3d4", "192.168.66.2")]
+            ),
+            NetworkSummary(
+                name: "staging", mode: .nat, ipv4Subnet: "192.168.67.0/24", ipv4Gateway: "192.168.67.1",
+                ipv6Subnet: nil, createdAt: date(30), labels: [:], isBuiltin: false, members: []
+            ),
+        ]
+    }()
+
     /// Demo volumes: two used by running containers, one only by the stopped worker,
     /// one named and one anonymous volume nothing mounts.
     fileprivate static let seedVolumes: [VolumeSummary] = {
@@ -700,7 +921,7 @@ extension ContainerSystemSettings {
         containers: .init(cpus: 4, memoryBytes: 1 << 30, dnsDomain: nil, nameservers: [], searchDomains: [], dnsOptions: []),
         builder: .init(cpus: 2, memoryBytes: 2 << 30, rosetta: true, image: "ghcr.io/apple/container-builder-shim/builder:0.13.3"),
         machines: .init(cpus: 8, memoryBytes: 24 << 30, homeMount: .readWrite, nestedVirtualization: false),
-        localDNSDomain: nil,
+        localDNSDomain: "test",
         networkSubnet: nil,
         networkSubnetV6: nil,
         registryDomain: "docker.io",

@@ -1,3 +1,4 @@
+import ContainerAPIClient
 import ContainerPersistence
 import ContainerizationOCI
 import ContainerResource
@@ -405,6 +406,51 @@ extension VolumeConfiguration {
             isAnonymous: isAnonymous,
             sizeBytes: sizeBytes,
             usedBy: usedBy.sorted()
+        )
+    }
+}
+
+// MARK: - NetworkResource → NetworkSummary
+
+extension NetworkResource {
+    /// The network as the Networks page shows it, with `members` from the containers
+    /// whose configuration attaches them (running ones with their address).
+    func toNetworkSummary(members: [NetworkSummary.Member]) -> NetworkSummary {
+        NetworkSummary(
+            name: name,
+            mode: configuration.mode == .hostOnly ? .hostOnly : .nat,
+            ipv4Subnet: status.ipv4Subnet.description,
+            ipv4Gateway: status.ipv4Gateway.description,
+            ipv6Subnet: status.ipv6Subnet?.description,
+            // Networks from before 1.0.0 may carry no date, which decodes as the epoch.
+            createdAt: creationDate.timeIntervalSince1970 > 0 ? creationDate : nil,
+            labels: labels.dictionary,
+            isBuiltin: isBuiltin,
+            members: members.sorted { $0.containerID < $1.containerID }
+        )
+    }
+}
+
+// MARK: - Disk usage
+
+extension DiskUsageStats {
+    func toDiskUsageSummary(dataFolder: URL?) -> DiskUsageSummary {
+        DiskUsageSummary(
+            images: images.toUsage(),
+            containers: containers.toUsage(),
+            volumes: volumes.toUsage(),
+            dataFolder: dataFolder
+        )
+    }
+}
+
+extension ResourceUsage {
+    func toUsage() -> DiskUsageSummary.Usage {
+        DiskUsageSummary.Usage(
+            count: total,
+            active: active,
+            sizeBytes: Int64(clamping: sizeInBytes),
+            reclaimableBytes: Int64(clamping: reclaimable)
         )
     }
 }

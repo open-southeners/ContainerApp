@@ -21,5 +21,6 @@ struct SidebarTests {
         #expect(vm.count(of: .stopped) == 2)
         #expect(vm.count(of: .images) == vm.images.count)
         #expect(vm.count(of: .volumes) == 5)
+        #expect(vm.count(of: .networks) == 4)
     }
 }

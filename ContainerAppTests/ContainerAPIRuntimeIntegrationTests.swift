@@ -95,10 +95,12 @@ struct ContainerAPIRuntimeIntegrationTests {
         #expect(container.state == .running,
                 "Container '\(name)' should be running, got \(container.state)")
 
-        // --- 2. logs(id:lines:) does not throw ---
-        let logOutput = try await runtime.logs(id: name, lines: 50)
-        // logs may be empty for a sleep container — we only verify it doesn't throw
-        _ = logOutput   // silence "result unused" warning
+        // --- 2. both logs read, and following from the returned offset works ---
+        let output = try await runtime.readLog(id: name, source: .output, after: nil, tail: 50)
+        let more = try await runtime.readLog(id: name, source: .output, after: output.offset, tail: 50)
+        #expect(!more.restarted && more.offset >= output.offset)
+        let boot = try await runtime.readLog(id: name, source: .boot, after: nil, tail: 50)
+        #expect(!boot.lines.isEmpty, "The VM boot log should have lines")
 
         // --- 3. inspect(id:) returns a string containing the container name ---
         let inspectOutput = try await runtime.inspect(id: name)
@@ -211,6 +213,32 @@ struct ContainerAPIRuntimeIntegrationTests {
         await #expect(throws: ContainerRuntimeError.self) {
             try await runtime.deleteVolume(name: name)
         }
+    }
+
+    // MARK: - Test: Network lifecycle
+
+    /// Creates, lists, previews and deletes a scratch network of its own. Only that
+    /// network is ever deleted; the unused-network preview is read-only.
+    @Test("Network lifecycle: create, list, prune preview, delete", .timeLimit(.minutes(1)))
+    func networkLifecycle() async throws {
+        let name = uniqueContainerName(suffix: "network")
+        try? await runtime.deleteNetwork(name: name)
+
+        try await runtime.createNetwork(name: name, mode: .hostOnly, ipv4Subnet: nil)
+        let networks = try await runtime.listNetworks()
+        let network = try #require(networks.first(where: { $0.name == name }),
+                                   "Network '\(name)' should be listed after create")
+        #expect(network.mode == .hostOnly)
+        #expect(!network.isBuiltin && !network.isInUse)
+        #expect(network.ipv4Subnet.contains("/"))
+        #expect(networks.contains { $0.isBuiltin }, "The built-in network should be listed")
+
+        let preview = try await runtime.prunePreview(.unusedNetworks)
+        #expect(preview.candidates.contains { $0.id == name && $0.category == .networks })
+        #expect(!preview.candidates.contains { candidate in networks.contains { $0.isBuiltin && $0.name == candidate.id } })
+
+        try await runtime.deleteNetwork(name: name)
+        #expect(!(try await runtime.listNetworks()).contains { $0.name == name })
     }
 
     // MARK: - Test: Missing container

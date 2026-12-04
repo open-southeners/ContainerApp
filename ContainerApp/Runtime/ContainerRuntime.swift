@@ -4,7 +4,10 @@ protocol ContainerRuntime: Sendable {
     func listContainers() async throws -> [ContainerSummary]
     /// `container inspect <id>`: its JSON plus the same data as display values.
     func inspect(id: String) async throws -> ContainerInspection
-    func logs(id: String, lines: Int) async throws -> String
+    /// Reads the container's `source` log after `offset`, or its last `tail` lines when
+    /// `offset` is nil, like `container logs [-n] [--boot]`; call again with the
+    /// returned offset to follow it (`-f`).
+    func readLog(id: String, source: LogSource, after offset: UInt64?, tail: Int) async throws -> LogChunk
     func stats(id: String?) async throws -> [ContainerStats]
     /// Starts a stopped/created/exited container (`container start <id>`).
     func start(id: String) async throws
@@ -49,4 +52,25 @@ protocol ContainerRuntime: Sendable {
     func createVolume(name: String) async throws
     /// `container volume delete <name>`; fails while a container mounts it.
     func deleteVolume(name: String) async throws
+
+    // MARK: - Disk usage and DNS
+
+    /// `container system df`: space used and reclaimable per kind of resource.
+    func diskUsage() async throws -> DiskUsageSummary
+    /// `container system dns list`: the local DNS domains set up on this Mac.
+    func listDNSDomains() async throws -> [String]
+    /// `container system dns create <domain>`, run as an administrator (macOS asks
+    /// for the password). Throws `CancellationError` when the user cancels.
+    func createDNSDomain(_ domain: String) async throws
+    /// `container system dns delete <domain>`, run as an administrator.
+    func deleteDNSDomain(_ domain: String) async throws
+
+    // MARK: - Network management
+
+    /// `container network list`, with the containers attached to each network.
+    func listNetworks() async throws -> [NetworkSummary]
+    /// `container network create [--internal] [--subnet <cidr>] <name>`.
+    func createNetwork(name: String, mode: NetworkSummary.Mode, ipv4Subnet: String?) async throws
+    /// `container network delete <name>`; fails for the built-in network or one in use.
+    func deleteNetwork(name: String) async throws
 }

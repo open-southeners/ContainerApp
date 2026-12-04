@@ -86,6 +86,7 @@ struct PruneSheet: View {
                 // to nothing: size it to its rows, scrolling past a cap.
                 .frame(minHeight: 110, idealHeight: listHeight(for: preview))
 
+                if kind != .unusedNetworks {
                 HStack(alignment: .firstTextBaseline) {
                     Text(selected.categories.contains(.images) ? "Frees at least" : "Frees about")
                         .foregroundStyle(.secondary)
@@ -94,6 +95,7 @@ struct PruneSheet: View {
                         .font(.title3.weight(.semibold))
                         .monospacedDigit()
                         .contentTransition(.numericText())
+                }
                 }
                 ForEach(footnotes(for: selected), id: \.self) { footnote in
                     Text(footnote)
@@ -127,8 +129,10 @@ struct PruneSheet: View {
             }
             .toggleStyle(.checkbox)
             Spacer()
-            Text(DiskSizeFormat.bytes(total))
-                .monospacedDigit()
+            if category != .networks {
+                Text(DiskSizeFormat.bytes(total))
+                    .monospacedDigit()
+            }
         }
     }
 
@@ -149,9 +153,11 @@ struct PruneSheet: View {
                 }
             }
             Spacer()
-            Text(candidate.sizeBytes.map(DiskSizeFormat.bytes) ?? "–")
-                .monospacedDigit()
-                .foregroundStyle(candidate.sizeBytes == nil ? .secondary : .primary)
+            if candidate.category != .networks {
+                Text(candidate.sizeBytes.map(DiskSizeFormat.bytes) ?? "–")
+                    .monospacedDigit()
+                    .foregroundStyle(candidate.sizeBytes == nil ? .secondary : .primary)
+            }
         }
         .opacity(isIncluded ? 1 : 0.4)
         .accessibilityElement(children: .combine)
@@ -185,6 +191,7 @@ struct PruneSheet: View {
         switch kind {
         case .stoppedContainers: "Prune stopped containers"
         case .unusedVolumes: "Prune unused volumes"
+        case .unusedNetworks: "Prune unused networks"
         case .danglingImages: "Prune dangling images"
         case .everything: "Prune everything unused"
         }
@@ -196,10 +203,12 @@ struct PruneSheet: View {
             "These containers and their disk images are deleted for good. Running containers stay."
         case .unusedVolumes:
             "Volumes no container mounts are deleted, with everything stored in them."
+        case .unusedNetworks:
+            "Networks no container is attached to, running or stopped, are deleted. The built-in default network stays."
         case .danglingImages:
             "Untagged images that no container uses are deleted. Tagged images stay."
         case .everything:
-            "Stopped containers, the volumes no other container mounts, and untagged images are deleted. Running containers, their volumes and tagged images stay. Uncheck anything you want to keep."
+            "Stopped containers, the volumes and networks no other container uses, and untagged images are deleted. Running containers, what they use, and tagged images stay. Uncheck anything you want to keep."
         }
     }
 
@@ -207,6 +216,7 @@ struct PruneSheet: View {
         switch kind {
         case .stoppedContainers: "There are no stopped containers."
         case .unusedVolumes: "There are no unused volumes."
+        case .unusedNetworks: "There are no unused networks."
         case .danglingImages: "There are no dangling images."
         case .everything: "There's nothing to prune."
         }
@@ -217,6 +227,7 @@ struct PruneSheet: View {
         switch kind {
         case .stoppedContainers: return count == 1 ? "Delete 1 Container" : "Delete \(count) Containers"
         case .unusedVolumes: return count == 1 ? "Delete 1 Volume" : "Delete \(count) Volumes"
+        case .unusedNetworks: return count == 1 ? "Delete 1 Network" : "Delete \(count) Networks"
         case .danglingImages: return count == 1 ? "Delete 1 Image" : "Delete \(count) Images"
         case .everything: return count == 1 ? "Delete 1 Item" : "Delete \(count) Items"
         }
@@ -227,8 +238,11 @@ struct PruneSheet: View {
         if selected.categories.contains(.volumes) {
             notes.append("Data in deleted volumes can't be recovered.")
         }
-        if selected.candidates.contains(where: { $0.category == .volumes && !$0.requires.isEmpty }) {
-            notes.append("Volumes marked “Used by” go because the stopped containers that use them are deleted too.")
+        if selected.candidates.contains(where: { $0.category != .containers && !$0.requires.isEmpty }) {
+            notes.append("Items marked “Used by” go because the stopped containers that use them are deleted too.")
+        }
+        if kind == .everything, selected.categories.contains(.networks) {
+            notes.append("Networks take no disk space; they're removed to tidy up.")
         }
         if selected.categories.contains(.images) {
             notes.append("Image sizes are the downloaded layers. Unpacked copies are freed too, and layers other images share stay.")

@@ -219,7 +219,9 @@ final class TrackedMockRuntime: ContainerRuntime, @unchecked Sendable {
 
     func listContainers() async throws -> [ContainerSummary] { stubbedContainers }
     func inspect(id: String) async throws -> ContainerInspection { throw ContainerRuntimeError.notFound(id: id) }
-    func logs(id: String, lines: Int) async throws -> String { "" }
+    func readLog(id: String, source: LogSource, after offset: UInt64?, tail: Int) async throws -> LogChunk {
+        LogChunk(lines: [], offset: 0, restarted: false)
+    }
     func stats(id: String?) async throws -> [ContainerStats] { stubbedStats }
     func start(id: String) async throws {}
     func stop(id: String) async throws {}
@@ -241,4 +243,11 @@ final class TrackedMockRuntime: ContainerRuntime, @unchecked Sendable {
     func listVolumes() async throws -> [VolumeSummary] { [] }
     func createVolume(name: String) async throws {}
     func deleteVolume(name: String) async throws {}
+    func listNetworks() async throws -> [NetworkSummary] { [] }
+    func createNetwork(name: String, mode: NetworkSummary.Mode, ipv4Subnet: String?) async throws {}
+    func deleteNetwork(name: String) async throws {}
+    func diskUsage() async throws -> DiskUsageSummary { throw ContainerRuntimeError.systemNotRunning }
+    func listDNSDomains() async throws -> [String] { [] }
+    func createDNSDomain(_ domain: String) async throws {}
+    func deleteDNSDomain(_ domain: String) async throws {}
 }

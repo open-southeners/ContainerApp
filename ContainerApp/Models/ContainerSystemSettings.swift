@@ -99,6 +99,8 @@ enum SystemSettingEdit: Sendable, Equatable {
     case machineMemory(bytes: UInt64)
     case machineHomeMount(ContainerSystemSettings.Machines.HomeMount)
     case machineNestedVirtualization(Bool)
+    /// The local DNS domain new containers get a name in (`[dns] domain`).
+    case localDNSDomain(String)
 
     /// The TOML table the key lives in.
     var section: String {
@@ -106,6 +108,7 @@ enum SystemSettingEdit: Sendable, Equatable {
         case .containerCPUs, .containerMemory: "container"
         case .builderCPUs, .builderMemory, .builderRosetta: "build"
         case .machineCPUs, .machineMemory, .machineHomeMount, .machineNestedVirtualization: "machine"
+        case .localDNSDomain: "dns"
         }
     }
 
@@ -116,6 +119,7 @@ enum SystemSettingEdit: Sendable, Equatable {
         case .builderRosetta: "rosetta"
         case .machineHomeMount: "homeMount"
         case .machineNestedVirtualization: "virtualization"
+        case .localDNSDomain: "domain"
         }
     }
 
@@ -130,6 +134,8 @@ enum SystemSettingEdit: Sendable, Equatable {
             on ? "true" : "false"
         case .machineHomeMount(let mount):
             TOMLPatcher.string(mount.rawValue)
+        case .localDNSDomain(let domain):
+            TOMLPatcher.string(domain)
         }
     }
 
@@ -145,6 +151,7 @@ enum SystemSettingEdit: Sendable, Equatable {
         case .machineMemory(let bytes): settings.machines.memoryBytes == bytes
         case .machineHomeMount(let mount): settings.machines.homeMount == mount
         case .machineNestedVirtualization(let on): settings.machines.nestedVirtualization == on
+        case .localDNSDomain(let domain): settings.localDNSDomain == domain
         }
     }
 

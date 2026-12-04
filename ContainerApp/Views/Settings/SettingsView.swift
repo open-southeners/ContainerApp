@@ -1,14 +1,39 @@
 import SwiftUI
 import AppKit
 
-/// The Settings window (Container → Settings…, ⌘,).
-///
-/// Provides text fields (and Browse… buttons) for overriding the paths to the
-/// `container` and `container-compose` CLI binaries, and shows the container
-/// system's own settings from its `config.toml`.  Values are persisted via
-/// `@AppStorage` so they are available to the respective runtimes on every
-/// subsequent resolve cycle.
+/// The Settings window (Container → Settings…, ⌘,), in tabs: General (CLI paths,
+/// Docker aliases, About), System (the container system's `config.toml`), Storage
+/// (disk usage and Prune Everything) and DNS (local DNS domains).
 struct SettingsView: View {
+    enum Tab: Hashable {
+        case general, system, storage, dns
+    }
+
+    @State private var selection: Tab = .general
+
+    var body: some View {
+        TabView(selection: $selection) {
+            SwiftUI.Tab("General", systemImage: "gearshape", value: .general) {
+                GeneralSettingsTab()
+            }
+            SwiftUI.Tab("System", systemImage: "cpu", value: .system) {
+                SystemSettingsTab()
+            }
+            SwiftUI.Tab("Storage", systemImage: "internaldrive", value: .storage) {
+                StorageSettingsTab()
+            }
+            SwiftUI.Tab("DNS", systemImage: "network", value: .dns) {
+                DNSSettingsTab()
+            }
+        }
+        .frame(minWidth: 560, idealWidth: 620, minHeight: 440, idealHeight: 620)
+    }
+}
+
+// MARK: - Tabs
+
+/// The app's own settings: where the CLIs are, the Docker aliases and About.
+private struct GeneralSettingsTab: View {
     @Environment(ContainersViewModel.self) private var model
 
     var body: some View {
@@ -31,55 +56,21 @@ struct SettingsView: View {
                 }
             )
 
-            ContainerSystemSettingsSections()
-
-            DiskSpaceSection()
-
             DockerCompatSection()
 
             LicensesSection()
         }
         .formStyle(.grouped)
-        .frame(minWidth: 560, idealWidth: 620, minHeight: 480, idealHeight: 720)
     }
 }
 
-// MARK: - Disk space section
-
-/// "Prune everything": one sheet that lists stopped containers, unused volumes and
-/// dangling images together, with the space each frees, and deletes the ones left checked.
-private struct DiskSpaceSection: View {
-    @Environment(ContainersViewModel.self) private var model
-    @State private var isPruning = false
-
+/// The container system's `config.toml`.
+private struct SystemSettingsTab: View {
     var body: some View {
-        Section {
-            HStack {
-                Text("Free up disk space")
-                Spacer()
-                Button("Prune Everything…") { isPruning = true }
-                    .disabled(model.systemStatus != .running)
-            }
-            if let summary = model.pruneSummary {
-                Label {
-                    Text(summary)
-                } icon: {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                }
-                .font(.footnote)
-            }
-        } header: {
-            Text("Disk space")
-        } footer: {
-            Text(model.systemStatus == .running
-                 ? "Deletes stopped containers, volumes no remaining container uses and untagged images, after showing what each one frees."
-                 : "Start the container system to prune.")
-                .foregroundStyle(.secondary)
+        Form {
+            ContainerSystemSettingsSections()
         }
-        .sheet(isPresented: $isPruning) {
-            PruneSheet(kind: .everything)
-        }
+        .formStyle(.grouped)
     }
 }
 

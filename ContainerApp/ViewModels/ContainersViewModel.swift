@@ -9,6 +9,7 @@ enum SidebarSection: String, CaseIterable, Hashable {
     case stopped
     case images
     case volumes
+    case networks
     case compose
 
     var displayName: String {
@@ -18,6 +19,7 @@ enum SidebarSection: String, CaseIterable, Hashable {
         case .stopped:  return "Stopped"
         case .images:   return "Images"
         case .volumes:  return "Volumes"
+        case .networks: return "Networks"
         case .compose:  return "Compose"
         }
     }
@@ -29,6 +31,7 @@ enum SidebarSection: String, CaseIterable, Hashable {
         case .stopped:  return "stop.circle"
         case .images:   return "square.3.layers.3d"
         case .volumes:  return "cylinder"
+        case .networks: return "point.3.connected.trianglepath.dotted"
         case .compose:  return "doc.text"
         }
     }
@@ -51,7 +54,7 @@ enum SidebarGroup: String, CaseIterable, Hashable {
     var sections: [SidebarSection] {
         switch self {
         case .containers: [.all, .running, .stopped]
-        case .resources: [.images, .volumes]
+        case .resources: [.images, .volumes, .networks]
         case .projects: [.compose]
         }
     }
@@ -96,7 +99,7 @@ final class ContainersViewModel {
             // detail panel never shows logs or details from the previously-selected
             // container (same pattern as `selectedImageID`).
             if selectedContainerID != oldValue {
-                logsText = ""
+                resetLogs()
                 inspection = nil
             }
         }
@@ -110,7 +113,25 @@ final class ContainersViewModel {
     /// Column sort of the compose projects table. Empty keeps the order projects were added.
     var composeSortOrder: [KeyPathComparator<ComposeProjectRow>] = []
     var detailTab: ContainerDetailTab = .overview
-    var logsText: String = ""
+    /// The selected container's log as followed so far, newest last, capped at
+    /// `logLineLimit` lines.
+    private(set) var logLines: [String] = []
+    /// A last line still being written, shown after `logLines` until it completes.
+    private(set) var logPartialLine: String?
+    /// Which log the Logs tab follows.
+    var logSource: LogSource = .output {
+        didSet { if logSource != oldValue { resetLogs() } }
+    }
+    /// While paused the Logs tab stops reading; resuming catches up from where it stopped.
+    var isLogPaused = false
+    /// Where the next log read starts; nil reads the tail afresh.
+    private var logOffset: UInt64?
+    /// A read of the log has finished (or failed) since it was last reset.
+    private(set) var hasReadLog = false
+    /// Bumped whenever the shown log starts over, so the view replaces its text.
+    private(set) var logGeneration = 0
+    /// How many lines the Logs tab keeps; older ones are dropped.
+    static let logLineLimit = 5_000
     /// `inspect` result for the selected container: the Overview tab's details and
     /// the JSON Copy JSON copies. `nil` until loaded.
     var inspection: ContainerInspection?
@@ -147,6 +168,20 @@ final class ContainersViewModel {
     /// freed 4.6 GB"`.  Cleared when the user dismisses.
     var pruneSummary: String?
 
+    // MARK: Disk usage and DNS (Settings)
+
+    /// `container system df`; nil until loaded or while the system is stopped.
+    var diskUsage: DiskUsageSummary?
+    /// Why `diskUsage` couldn't be read, other than the system not running.
+    var diskUsageError: String?
+    /// The local DNS domains set up on this Mac.
+    var dnsDomains: [String] = []
+    /// Why the last DNS domain change failed.
+    var dnsError: String?
+    /// True while a DNS domain is being created or deleted (macOS may be asking for
+    /// the administrator password).
+    var isChangingDNS = false
+
     // MARK: Volume state
 
     /// All volumes, refreshed alongside containers.
@@ -156,6 +191,16 @@ final class ContainersViewModel {
     /// Column sort of the volumes table. Empty keeps the runtime's order.
     var volumeSortOrder: [KeyPathComparator<VolumeSummary>] = []
     var volumeSearchText = ""
+
+    // MARK: Network state
+
+    /// All networks, refreshed alongside containers.
+    var networks: [NetworkSummary] = []
+    /// The name of the selected network row, driving the detail panel.
+    var selectedNetworkName: String?
+    /// Column sort of the networks table. Empty keeps the runtime's order.
+    var networkSortOrder: [KeyPathComparator<NetworkSummary>] = []
+    var networkSearchText = ""
 
     // MARK: Compose state
 
@@ -286,7 +331,7 @@ final class ContainersViewModel {
             filtered = containers.filter { $0.state == .running }
         case .stopped:
             filtered = containers.filter { $0.state != .running }
-        case .images, .volumes, .compose:
+        case .images, .volumes, .networks, .compose:
             return []
         }
         let searched = filtered.filter { Self.matchesSearch(containerSearchText, $0.name, $0.image) }
@@ -322,6 +367,7 @@ final class ContainersViewModel {
         async let statsResult = fetchStats()
         async let imagesResult = fetchImages()
         async let volumesResult = fetchVolumes()
+        async let networksResult = fetchNetworks()
         async let composeResult = fetchComposeProjects()
 
         switch await statsResult {
@@ -343,6 +389,13 @@ final class ContainersViewModel {
         switch await volumesResult {
         case .success(let freshVolumes):
             volumes = freshVolumes
+        case .failure(let error):
+            errorMessage = error.localizedDescription
+        }
+
+        switch await networksResult {
+        case .success(let freshNetworks):
+            networks = freshNetworks
         case .failure(let error):
             errorMessage = error.localizedDescription
         }
@@ -378,6 +431,11 @@ final class ContainersViewModel {
 
     private func fetchVolumes() async -> Result<[VolumeSummary], any Error> {
         do { return .success(try await runtime.listVolumes()) }
+        catch { return .failure(error) }
+    }
+
+    private func fetchNetworks() async -> Result<[NetworkSummary], any Error> {
+        do { return .success(try await runtime.listNetworks()) }
         catch { return .failure(error) }
     }
 
@@ -716,6 +774,7 @@ final class ContainersViewModel {
         case .stopped: containers.filter { $0.state != .running }.count
         case .images: images.count
         case .volumes: volumes.count
+        case .networks: networks.count
         case .compose: composeProjects.count
         }
     }
@@ -729,6 +788,18 @@ final class ContainersViewModel {
     var selectedVolume: VolumeSummary? {
         guard let selectedVolumeName else { return nil }
         return volumes.first { $0.name == selectedVolumeName }
+    }
+
+    /// The networks matching the search (name or subnet), in the order chosen by
+    /// clicking the headers.
+    var sortedNetworks: [NetworkSummary] {
+        let searched = networks.filter { Self.matchesSearch(networkSearchText, $0.name, $0.ipv4Subnet) }
+        return networkSortOrder.isEmpty ? searched : searched.sorted(using: networkSortOrder)
+    }
+
+    var selectedNetwork: NetworkSummary? {
+        guard let selectedNetworkName else { return nil }
+        return networks.first { $0.name == selectedNetworkName }
     }
 
     /// Compose projects as table rows, in the order chosen by clicking the headers.
@@ -783,6 +854,7 @@ final class ContainersViewModel {
                 stats = []
                 images = []
                 volumes = []
+                networks = []
                 // composeProjects comes from disk — do not clear it here.
                 return
             case .systemNotRunning:
@@ -792,6 +864,7 @@ final class ContainersViewModel {
                 stats = []
                 images = []
                 volumes = []
+                networks = []
                 // composeProjects comes from disk — do not clear it here.
                 return
             case .composeCLINotFound:
@@ -805,23 +878,62 @@ final class ContainersViewModel {
         errorMessage = error.localizedDescription
     }
 
-    /// Loads the last 100 log lines for `container` into `logsText`.
+    /// Every line the Logs tab shows, including a line still being written.
+    var logText: String {
+        (logLines + (logPartialLine.map { [$0] } ?? [])).joined(separator: "\n")
+    }
+
+    /// Starts the Logs tab over: the next read fetches the tail again.
+    func resetLogs() {
+        logLines = []
+        logPartialLine = nil
+        logOffset = nil
+        hasReadLog = false
+        logGeneration += 1
+    }
+
+    /// Reads what the selected log gained since the last read (the last 1,000 lines
+    /// the first time) and appends it.  Does nothing while paused.
     /// - Parameter quiet: when `true` (background polling), failures keep the
-    ///   current text and never touch `errorMessage`, so a transient CLI hiccup
-    ///   doesn't raise the error banner every poll cycle.
-    func loadLogs(_ container: ContainerSummary, quiet: Bool = false) async {
+    ///   current text and never touch `errorMessage`, so a transient hiccup doesn't
+    ///   raise the error banner every poll.
+    func followLogs(_ container: ContainerSummary, quiet: Bool = false) async {
+        guard !isLogPaused else { return }
+        let source = logSource
+        let offset = logOffset
         do {
-            let text = try await runtime.logs(id: container.id, lines: 100)
-            // The owning `.task(id:)` is cancelled when the selection changes;
-            // drop a late result so it can't overwrite the new container's logs.
-            guard !Task.isCancelled else { return }
-            logsText = text
+            let chunk = try await runtime.readLog(id: container.id, source: source, after: offset, tail: 1_000)
+            // The owning `.task(id:)` is cancelled when the selection changes, and the
+            // source may have changed meanwhile: drop a late result.
+            guard !Task.isCancelled, source == logSource, offset == logOffset,
+                  selectedContainerID == container.id else { return }
+            if chunk.restarted {
+                logLines = []
+                logGeneration += 1
+            }
+            logLines.append(contentsOf: chunk.lines)
+            if logLines.count > Self.logLineLimit {
+                logLines.removeFirst(logLines.count - Self.logLineLimit)
+                // Dropping lines from the top changes the text before the end.
+                logGeneration += 1
+            }
+            logPartialLine = chunk.partialLine
+            logOffset = chunk.offset
+            hasReadLog = true
             if !quiet { errorMessage = nil }
         } catch is CancellationError {
             // Selection changed mid-load — nothing to report.
         } catch {
+            if source == logSource, selectedContainerID == container.id { hasReadLog = true }
             if !quiet { errorMessage = error.localizedDescription }
         }
+    }
+
+    /// `logLines` matching `query` (case-insensitive), or all of them for an empty query.
+    nonisolated static func filterLog(_ lines: [String], matching query: String) -> [String] {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return lines }
+        return lines.filter { $0.localizedCaseInsensitiveContains(query) }
     }
 
     func inspect(_ container: ContainerSummary) async {
@@ -911,6 +1023,57 @@ final class ContainersViewModel {
             systemSettings = nil
             systemSettingsError = error.localizedDescription
         }
+    }
+
+    /// Reads `container system df`. A stopped system leaves it nil without an error.
+    func loadDiskUsage() async {
+        do {
+            diskUsage = try await runtime.diskUsage()
+            diskUsageError = nil
+        } catch let error as ContainerRuntimeError where error.isSystemUnavailable {
+            diskUsage = nil
+            diskUsageError = nil
+        } catch is CancellationError {
+            return
+        } catch {
+            diskUsage = nil
+            diskUsageError = error.localizedDescription
+        }
+    }
+
+    func loadDNSDomains() async {
+        do {
+            dnsDomains = try await runtime.listDNSDomains()
+        } catch is CancellationError {
+            return
+        } catch {
+            dnsError = error.localizedDescription
+        }
+    }
+
+    /// Creates a local DNS domain as an administrator. Cancelling the password
+    /// prompt changes nothing and shows no error.
+    func createDNSDomain(_ domain: String) async {
+        await changeDNS { try await self.runtime.createDNSDomain(domain) }
+    }
+
+    /// Deletes a local DNS domain as an administrator.
+    func deleteDNSDomain(_ domain: String) async {
+        await changeDNS { try await self.runtime.deleteDNSDomain(domain) }
+    }
+
+    private func changeDNS(_ change: @escaping @MainActor () async throws -> Void) async {
+        isChangingDNS = true
+        defer { isChangingDNS = false }
+        do {
+            try await change()
+            dnsError = nil
+        } catch is CancellationError {
+            dnsError = nil
+        } catch {
+            dnsError = error.localizedDescription
+        }
+        await loadDNSDomains()
     }
 
     /// Saves `edit` to `config.toml`, then reloads the settings so they show the new
@@ -1014,6 +1177,15 @@ final class ContainersViewModel {
                     result.volumes += 1
                 }
             }
+            for candidate in preview.candidates(in: .networks) {
+                guard candidate.requires.isSubset(of: deletedContainers) else {
+                    failed.append(candidate.name)
+                    continue
+                }
+                if try await attempt(candidate, { try await runtime.deleteNetwork(name: candidate.name) }) {
+                    result.networks += 1
+                }
+            }
             let images = preview.candidates(in: .images)
             if !images.isEmpty {
                 do {
@@ -1034,6 +1206,7 @@ final class ContainersViewModel {
         await refresh()
         if selectedContainer == nil { selectedContainerID = nil }
         if selectedVolume == nil { selectedVolumeName = nil }
+        if selectedNetwork == nil { selectedNetworkName = nil }
         if selectedImage == nil { selectedImageID = nil }
         // After the refresh, which clears `errorMessage` when it succeeds.
         pruneSummary = result.isEmpty ? nil : result.summary
@@ -1100,6 +1273,37 @@ final class ContainersViewModel {
         do {
             try await runtime.deleteVolume(name: volume.name)
             if selectedVolumeName == volume.name { selectedVolumeName = nil }
+            errorMessage = nil
+            await refresh()
+        } catch {
+            handle(error)
+        }
+    }
+
+    // MARK: Network actions
+
+    /// Creates a network. `ipv4Subnet` nil lets the system pick one. Returns `false`
+    /// and sets `errorMessage` when it couldn't be created.
+    @discardableResult
+    func createNetwork(named rawName: String, mode: NetworkSummary.Mode, ipv4Subnet: String?) async -> Bool {
+        let name = rawName.trimmingCharacters(in: .whitespaces)
+        let subnet = ipv4Subnet?.trimmingCharacters(in: .whitespaces)
+        do {
+            try await runtime.createNetwork(name: name, mode: mode, ipv4Subnet: subnet?.isEmpty == false ? subnet : nil)
+            errorMessage = nil
+            await refresh()
+            selectedNetworkName = name
+            return true
+        } catch {
+            handle(error)
+            return false
+        }
+    }
+
+    func deleteNetwork(_ network: NetworkSummary) async {
+        do {
+            try await runtime.deleteNetwork(name: network.name)
+            if selectedNetworkName == network.name { selectedNetworkName = nil }
             errorMessage = nil
             await refresh()
         } catch {

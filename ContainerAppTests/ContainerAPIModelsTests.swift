@@ -224,38 +224,3 @@ struct ContainerAPIErrorTests {
         )
     }
 }
-
-// MARK: - Log tailing
-
-@Suite("Container API log tail")
-struct ContainerAPILogTailTests {
-
-    private func handle(for text: String) throws -> FileHandle {
-        let url = FileManager.default.temporaryDirectory
-            .appending(path: "tail-\(UUID().uuidString).log")
-        try text.write(to: url, atomically: true, encoding: .utf8)
-        return try FileHandle(forReadingFrom: url)
-    }
-
-    @Test("Returns the last N non-empty lines")
-    func lastLines() throws {
-        let fh = try handle(for: "one\ntwo\n\nthree\nfour\n")
-        defer { try? fh.close() }
-        #expect(try ContainerAPIRuntime.tail(fh, lines: 2) == ["three", "four"])
-    }
-
-    @Test("Reads across 1 KB chunk boundaries")
-    func acrossChunks() throws {
-        let lines = (1...500).map { "line \($0)" }
-        let fh = try handle(for: lines.joined(separator: "\n"))
-        defer { try? fh.close() }
-        #expect(try ContainerAPIRuntime.tail(fh, lines: 300) == Array(lines.suffix(300)))
-    }
-
-    @Test("An empty log yields no lines")
-    func emptyLog() throws {
-        let fh = try handle(for: "")
-        defer { try? fh.close() }
-        #expect(try ContainerAPIRuntime.tail(fh, lines: 50).isEmpty)
-    }
-}

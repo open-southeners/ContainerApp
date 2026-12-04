@@ -1,5 +1,6 @@
 import ContainerAPIClient
 import ContainerizationError
+import ContainerizationExtras
 import ContainerizationOCI
 import ContainerPersistence
 import ContainerResource
@@ -181,33 +182,19 @@ final class ContainerAPIRuntime: ContainerRuntime {
         }
     }
 
-    /// The last `lines` lines of the container's stdio log, like `container logs -n`.
-    func logs(id: String, lines: Int) async throws -> String {
+    /// The container's stdio or boot log, read incrementally (`LogReader`).  The
+    /// apiserver hands out fresh file handles on each call, so following is a poll.
+    func readLog(id: String, source: LogSource, after offset: UInt64?, tail: Int) async throws -> LogChunk {
         try await request(id: id) {
             // [0] is the container's stdio log, [1] the VM boot log.
             let handles = try await client.logs(id: id)
             defer { handles.forEach { try? $0.close() } }
-            guard let handle = handles.first else { return "" }
-            return try Self.tail(handle, lines: lines).joined(separator: "\n")
-        }
-    }
-
-    /// Reads backwards from the end of `handle` in 1 KB chunks until `lines`
-    /// non-empty lines are collected (the CLI's `logs -n` algorithm).
-    nonisolated static func tail(_ handle: FileHandle, lines count: Int) throws -> [String] {
-        var buffer = Data()
-        var offset = try handle.seekToEnd()
-        var lines: [String] = []
-        while offset > 0, lines.count < count {
-            let readSize = min(1024, offset)
-            offset -= readSize
-            try handle.seek(toOffset: offset)
-            buffer.insert(contentsOf: handle.readData(ofLength: Int(readSize)), at: 0)
-            if let chunk = String(data: buffer, encoding: .utf8) {
-                lines = chunk.components(separatedBy: .newlines).filter { !$0.isEmpty }
+            let index = source == .output ? 0 : 1
+            guard handles.indices.contains(index) else {
+                return LogChunk(lines: [], offset: 0, restarted: offset != nil)
             }
+            return try LogReader.read(handles[index], after: offset, tail: tail)
         }
-        return Array(lines.suffix(count))
     }
 
     /// Stats for one container, or for every running container when `id` is nil.
@@ -292,13 +279,17 @@ final class ContainerAPIRuntime: ContainerRuntime {
                 return PrunePreview(kind: kind, candidates: try await stoppedContainerCandidates())
             case .unusedVolumes:
                 return PrunePreview(kind: kind, candidates: try await volumeCandidates(deleting: []))
+            case .unusedNetworks:
+                return PrunePreview(kind: kind, candidates: try await networkCandidates(deleting: []))
             case .danglingImages:
                 return PrunePreview(kind: kind, candidates: try await danglingImageCandidates())
             case .everything:
                 let containers = try await stoppedContainerCandidates()
-                let volumes = try await volumeCandidates(deleting: Set(containers.map(\.id)))
+                let deleting = Set(containers.map(\.id))
+                let volumes = try await volumeCandidates(deleting: deleting)
+                let networks = try await networkCandidates(deleting: deleting)
                 let images = try await danglingImageCandidates()
-                return PrunePreview(kind: kind, candidates: containers + volumes + images)
+                return PrunePreview(kind: kind, candidates: containers + volumes + networks + images)
             }
         }
     }
@@ -326,6 +317,22 @@ final class ContainerAPIRuntime: ContainerRuntime {
             return PruneCandidate(
                 id: volume.name, category: .volumes, name: volume.name,
                 detail: detail, sizeBytes: volume.sizeBytes, requires: users
+            )
+        }
+    }
+
+    /// Networks other than the built-in one that no container uses, plus those only
+    /// the `deleting` containers use (which then require them to be deleted first).
+    private func networkCandidates(deleting containerIDs: Set<String>) async throws -> [PruneCandidate] {
+        try await networkSummaries().compactMap { network in
+            let users = Set(network.members.map(\.containerID))
+            guard !network.isBuiltin, users.isSubset(of: containerIDs) else { return nil }
+            let detail = users.isEmpty
+                ? network.ipv4Subnet
+                : "Used by \(users.sorted().joined(separator: ", "))"
+            return PruneCandidate(
+                id: network.name, category: .networks, name: network.name,
+                detail: detail, sizeBytes: nil, requires: users
             )
         }
     }
@@ -367,6 +374,34 @@ final class ContainerAPIRuntime: ContainerRuntime {
 
     func startSystem() async throws {
         try await systemCLI.startSystem()
+    }
+
+    // MARK: - Disk usage and DNS
+
+    func diskUsage() async throws -> DiskUsageSummary {
+        try await request {
+            async let stats = ClientDiskUsage.get()
+            async let health = ClientHealthCheck.ping(timeout: .seconds(5))
+            return try await stats.toDiskUsageSummary(dataFolder: try? await health.appRoot)
+        }
+    }
+
+    func listDNSDomains() async throws -> [String] {
+        LocalDNSDomains.list()
+    }
+
+    func createDNSDomain(_ domain: String) async throws {
+        guard LocalDNSDomains.isValid(domain) else {
+            throw ContainerRuntimeError.requestFailed(message: "“\(domain)” isn't a valid domain name.")
+        }
+        try await systemCLI.runAsAdministrator(["system", "dns", "create", domain])
+    }
+
+    func deleteDNSDomain(_ domain: String) async throws {
+        guard LocalDNSDomains.isValid(domain) else {
+            throw ContainerRuntimeError.requestFailed(message: "“\(domain)” isn't a valid domain name.")
+        }
+        try await systemCLI.runAsAdministrator(["system", "dns", "delete", domain])
     }
 
     func stopSystem() async throws {
@@ -582,6 +617,70 @@ final class ContainerAPIRuntime: ContainerRuntime {
     func deleteVolume(name: String) async throws {
         try await request(id: name) {
             try await ClientVolume.delete(name: name)
+        }
+    }
+
+    // MARK: - Network management
+
+    func listNetworks() async throws -> [NetworkSummary] {
+        try await request { try await networkSummaries() }
+    }
+
+    /// Every network with the containers attached to it.  Like `container network
+    /// prune`, a container counts whether it runs or not, and the hidden machine and
+    /// cluster containers count too.
+    private func networkSummaries() async throws -> [NetworkSummary] {
+        async let networks = NetworkClient().list()
+        async let containers = client.list()
+        var members: [String: [NetworkSummary.Member]] = [:]
+        for container in try await containers {
+            let addresses = Dictionary(
+                container.networks.map { ($0.network, $0.ipv4Address.description) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            for attachment in container.configuration.networks {
+                let address = addresses[attachment.network].map { String($0.split(separator: "/").first ?? "") }
+                members[attachment.network, default: []].append(
+                    NetworkSummary.Member(containerID: container.id, ipv4Address: address)
+                )
+            }
+        }
+        return try await networks.map { $0.toNetworkSummary(members: members[$0.name] ?? []) }
+    }
+
+    func createNetwork(name: String, mode: NetworkSummary.Mode, ipv4Subnet: String?) async throws {
+        try await request {
+            guard NetworkResource.nameValid(name) else {
+                throw ContainerRuntimeError.requestFailed(
+                    message: "\"\(name)\" isn't a valid network name: use lowercase letters, digits, '.', '_' and '-', up to 63 characters, starting and ending with a letter or digit."
+                )
+            }
+            let subnet: CIDRv4?
+            do {
+                subnet = try ipv4Subnet.map { try CIDRv4($0) }
+            } catch {
+                throw ContainerRuntimeError.requestFailed(
+                    message: "\"\(ipv4Subnet ?? "")\" isn't a valid IPv4 subnet, e.g. 192.168.100.0/24."
+                )
+            }
+            let configuration = try NetworkConfiguration(
+                name: name,
+                mode: mode == .hostOnly ? .hostOnly : .nat,
+                ipv4Subnet: subnet,
+                plugin: "container-network-vmnet"
+            )
+            _ = try await NetworkClient().create(configuration: configuration)
+        }
+    }
+
+    /// Refuses the built-in network, like `container network delete`.
+    func deleteNetwork(name: String) async throws {
+        try await request(id: name) {
+            let networkClient = NetworkClient()
+            if try await networkClient.get(id: name).isBuiltin {
+                throw ContainerRuntimeError.requestFailed(message: "\(name) is the built-in network and can't be deleted")
+            }
+            try await networkClient.delete(id: name)
         }
     }
 }

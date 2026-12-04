@@ -10,12 +10,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Volumes** page: every volume with its size on disk, the containers that mount it and when it was created. Create a volume with **New Volume**, delete one nothing uses, show its disk image in Finder, jump to the containers that use it, and **Prune Volumes** to remove the ones no container mounts.
-- **Prune Everything** in Settings → Disk space: one sheet lists stopped containers, unused volumes and dangling images with the space each frees, including volumes that only the stopped containers being deleted use. Uncheck a group to keep it.
+- **Networks** page: every network with its mode (NAT or host only), subnet, gateway and the containers attached to it, with their addresses while they run. Create a network with **New Network** (name, mode and an optional subnet), delete one nothing uses, and **Prune Networks** to remove the unused ones. The built-in `default` network can't be deleted.
+- **Live logs**: the Logs tab follows the container's output as it's written, keeping the newest line in view unless you scroll up. **Filter lines** narrows it to matching lines, **Pause** stops following, **Copy** copies what's shown, and **Boot** switches to the virtual machine's boot log.
+- **Disk usage** in Settings → Storage: how much space images, containers and volumes take, how much of it pruning would free, and where the container system keeps its data.
+- **Local DNS domains** in Settings → DNS: list, add and delete the domains this Mac resolves container names under (as `container system dns` does; macOS asks for an administrator password), and pick the default domain new containers get a name in.
+- **Prune Everything** in Settings → Storage: one sheet lists stopped containers, unused volumes and networks, and dangling images with the space each frees, including volumes and networks that only the stopped containers being deleted use. Uncheck a group to keep it.
 
 ### Changed
 
-- **Refined sidebar**: pages are grouped under Containers, Resources and Projects, each with a count, and the container system's status sits at the bottom with a button to start or stop it (replacing the toolbar's Start and Stop buttons).
-- **Settings has its own window**, opened with Container → Settings… (⌘,), from the menu bar, or from the Compose page's Open Settings, instead of being a page in the dashboard.
+- **Refined sidebar**: pages are grouped under Containers, Resources (Images, Volumes, Networks) and Projects, each with a count, and the container system's status sits at the bottom with a button to start or stop it (replacing the toolbar's Start and Stop buttons).
+- **Settings has its own window**, opened with Container → Settings… (⌘,), from the menu bar, or from the Compose page's Open Settings, instead of being a page in the dashboard. It's split into **General**, **System**, **Storage** and **DNS** tabs.
 - **Prune shows the space you'll get back** before you confirm: the sheet lists every stopped container with the disk space it takes and every dangling image with its size, plus the total. Only the containers listed are deleted, and afterwards a banner says what was deleted and how much space was freed.
 
 ## [1.5.1] - 2026-12-03

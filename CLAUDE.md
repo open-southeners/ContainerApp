@@ -150,9 +150,27 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   it; confirming deletes containers one by one via `delete(id:)`, then volumes via
   `deleteVolume(name:)`, then images through `pruneImages()` (returns bytes reclaimed). The
   `PruneResult` summary goes in `pruneSummary`, shown by `PruneSummaryBanner`.
+- **Networks** — `listNetworks()` maps `NetworkClient().list()`; members come from every
+  container's configured networks (running or not, plugin containers included, as `container
+  network prune` counts them), with addresses from the runtime status. The built-in network
+  (`isBuiltin`, label `com.apple.container.resource.role=builtin`) is never deleted or pruned.
+  Networks hold no disk space: their prune candidates have `sizeBytes: nil`, which doesn't count
+  as unmeasured.
 - **Volumes** — `listVolumes()` maps `ClientVolume.list()` and fills `usedBy` from the mounts
   of **every** container, plugin ones included, so a volume a machine uses never reads as
   unused. The apiserver refuses to delete a volume in use; the UI disables Delete for them.
+- **Logs** — `readLog(id:source:after:tail:)` returns a `LogChunk`: `LogReader` reads the last
+  lines first, then only what was added after the returned offset (a shorter file starts over,
+  `restarted`); a line still being written comes back as `partialLine` and is re-read next time.
+  The Logs tab polls every second while visible; the view model keeps at most 5,000 lines.
+- **Disk usage and DNS** (Settings → Storage / DNS) — `diskUsage()` maps `ClientDiskUsage.get()`
+  (`container system df`). DNS domains are listed by reading `/etc/resolver/containerization.*`
+  (no privileges needed); create/delete run `container system dns create|delete` as an
+  administrator through `osascript … with administrator privileges`
+  (`ContainerSystemCLI.runAsAdministrator`), with the domain validated by
+  `LocalDNSDomains.isValid` and every word single-quoted; a cancelled password prompt throws
+  `CancellationError`. The default domain is `[dns] domain` in `config.toml`
+  (`SystemSettingEdit.localDNSDomain`).
 - **About window** (`Views/About/AboutView.swift`) replaces the standard About panel via
   `CommandGroup(replacing: .appInfo)`. `componentVersions()` never throws: services from the
   health ping, CLI from `container --version` (the discovered binary, which may differ from the

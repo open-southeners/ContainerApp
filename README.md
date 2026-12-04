@@ -37,20 +37,25 @@ brew install --cask open-southeners/tap/container-app
 - Start or stop the container system, open the dashboard or Settings, quit
 
 ### Dashboard
-- Sidebar grouped into Containers (All / Running / Stopped), Resources (Images, Volumes) and Projects (Compose), with counts and the container system's status
+- Sidebar grouped into Containers (All / Running / Stopped), Resources (Images, Volumes, Networks) and Projects (Compose), with counts and the container system's status
 - Containers list with live CPU and memory, and a search field (⌘F) for each page
 - Per-container panel with **Overview**, **Environment**, **Logs** and **Stats** tabs, plus **Shell**, **Stop**, **Kill** and **Delete**
+- Live logs that follow the output as it's written, with a line filter, pause and the VM's boot log
 - Clickable details on the Overview: ports open in the browser, bind mounts in Finder, the image in Images; the ID and addresses copy
 - Stats for the last minute: CPU, memory, network and disk I/O
 - **Images**: size, whether each image is in use, inspect, delete and prune
 - **Volumes**: size, the containers using each one, create, delete and prune
+- **Networks**: mode, subnet and the containers attached with their addresses; create, delete and prune
 - **Compose**: register compose files, then **Up**, **Build** and stop whole projects or single services (needs `container-compose`)
 
 ### Settings (⌘,)
+- **General**: custom CLI paths, Docker aliases and About; **System**: `config.toml`; **Storage**: disk usage and pruning; **DNS**: local domains
 - Container system defaults from `config.toml`: CPUs and memory for containers, the builder and `container machine`, Rosetta, DNS and network; saved changes offer a restart so they apply
 - Optional `docker` / `docker compose` shell functions that forward to the container CLIs
 - Custom paths for the `container` and `container-compose` binaries
-- **Prune Everything**: stopped containers, unused volumes and dangling images in one sheet, with the space each frees
+- **Disk usage** of images, containers and volumes, with how much pruning would free
+- **Local DNS domains**: add or delete them (asks for an administrator password) and choose the default
+- **Prune Everything**: stopped containers, unused volumes and networks, and dangling images in one sheet, with the space each frees
 - **About Container** shows the version of every part of the container system, with **Copy Versions** for bug reports
 
 ## Building
@@ -82,7 +87,7 @@ xcodebuild -scheme ContainerApp -destination 'platform=macOS,arch=arm64' test
 
 The test suite includes:
 
-- **Unit tests** — model-mapping tests against real CLI fixture output (`Fixtures/`), error classification, log tailing, stats merge logic, and `TerminalLauncher` shell-command generation. Always run.
+- **Unit tests** — model-mapping tests against real CLI fixture output (`Fixtures/`), error classification, log reading, DNS domains, disk usage, stats merge logic, and `TerminalLauncher` shell-command generation. Always run.
 - **Integration tests** (`ContainerAPIRuntimeIntegrationTests`) — skipped automatically when the CLI is absent or the system is stopped; creates and cleans up scratch containers when it runs.
 
 Run a single suite:

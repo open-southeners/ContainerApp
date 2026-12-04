@@ -6,10 +6,12 @@ enum PruneKind: Sendable, Hashable, Identifiable {
     case stoppedContainers
     /// Volumes no container mounts (`container volume prune`).
     case unusedVolumes
+    /// Networks no container attaches to, apart from the built-in one (`container network prune`).
+    case unusedNetworks
     /// Untagged images (`container image prune`).
     case danglingImages
-    /// All three at once: stopped containers, then the volumes only they used along
-    /// with the unused ones, then dangling images.
+    /// Everything at once: stopped containers, then the volumes and networks only
+    /// they used along with the unused ones, then dangling images.
     case everything
 
     var id: Self { self }
@@ -19,6 +21,7 @@ enum PruneKind: Sendable, Hashable, Identifiable {
 enum PruneCategory: Int, Sendable, Hashable, CaseIterable, Comparable {
     case containers
     case volumes
+    case networks
     case images
 
     static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
@@ -27,6 +30,7 @@ enum PruneCategory: Int, Sendable, Hashable, CaseIterable, Comparable {
         switch self {
         case .containers: "Stopped containers"
         case .volumes: "Unused volumes"
+        case .networks: "Unused networks"
         case .images: "Dangling images"
         }
     }
@@ -35,6 +39,7 @@ enum PruneCategory: Int, Sendable, Hashable, CaseIterable, Comparable {
         switch self {
         case .containers: "shippingbox"
         case .volumes: "cylinder"
+        case .networks: "point.3.connected.trianglepath.dotted"
         case .images: "square.stack.3d.up"
         }
     }
@@ -44,6 +49,7 @@ enum PruneCategory: Int, Sendable, Hashable, CaseIterable, Comparable {
         let noun = switch self {
         case .containers: "container"
         case .volumes: "volume"
+        case .networks: "network"
         case .images: "image"
         }
         return value == 1 ? "1 \(noun)" : "\(value) \(noun)s"
@@ -58,10 +64,11 @@ struct PruneCandidate: Identifiable, Hashable, Sendable {
     let name: String
     /// Secondary line: the container's image, the volume's users, the image's short digest.
     let detail: String?
-    /// Bytes allocated on disk; `nil` when it couldn't be measured.
+    /// Bytes allocated on disk; `nil` when it couldn't be measured, and always for
+    /// networks, which hold no disk space.
     let sizeBytes: Int64?
-    /// Containers that must be deleted first: a volume only stopped containers mount
-    /// is unused only once they're gone.
+    /// Containers that must be deleted first: a volume or network only stopped
+    /// containers use is unused only once they're gone.
     var requires: Set<String> = []
 }
 
@@ -76,8 +83,9 @@ struct PrunePreview: Sendable, Hashable {
     }
 
     /// `true` when some candidate's size is unknown, so the total is a lower bound.
+    /// Networks don't count: they take no disk space.
     var hasUnmeasuredSizes: Bool {
-        candidates.contains { $0.sizeBytes == nil }
+        candidates.contains { $0.sizeBytes == nil && $0.category != .networks }
     }
 
     var isEmpty: Bool { candidates.isEmpty }
@@ -104,15 +112,16 @@ struct PrunePreview: Sendable, Hashable {
 struct PruneResult: Sendable, Hashable {
     var containers = 0
     var volumes = 0
+    var networks = 0
     var images = 0
     var freedBytes: Int64 = 0
 
-    var isEmpty: Bool { containers + volumes + images == 0 }
+    var isEmpty: Bool { containers + volumes + networks + images == 0 }
 
     /// e.g. "Deleted 2 containers, 1 volume and 1 image and freed 4.6 GB".
     var summary: String {
         let parts = [
-            (PruneCategory.containers, containers), (.volumes, volumes), (.images, images),
+            (PruneCategory.containers, containers), (.volumes, volumes), (.networks, networks), (.images, images),
         ].filter { $0.1 > 0 }.map { $0.0.count($0.1) }
         let list: String
         switch parts.count {
@@ -120,6 +129,8 @@ struct PruneResult: Sendable, Hashable {
         case 1: list = parts[0]
         default: list = parts.dropLast().joined(separator: ", ") + " and " + parts.last!
         }
+        // Networks hold no disk space: don't claim "freed 0 B" for them alone.
+        guard freedBytes > 0 || containers + volumes + images > 0 else { return "Deleted \(list)" }
         return "Deleted \(list) and freed \(DiskSizeFormat.bytes(freedBytes))"
     }
 }

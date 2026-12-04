@@ -208,4 +208,49 @@ final class ContainerSystemCLI: Sendable {
     func stopSystem() async throws {
         try await runChecked(["system", "stop"])
     }
+
+    // MARK: - Administrator commands
+
+    /// Runs `container <arguments>` as an administrator through `osascript`'s
+    /// `do shell script … with administrator privileges`, so macOS asks for the
+    /// password. The command line travels as an argument rather than inside the
+    /// script, and each part is single-quoted for the shell; callers still pass only
+    /// validated values. Throws `CancellationError` when the user cancels the prompt.
+    func runAsAdministrator(_ arguments: [String]) async throws {
+        let binaryURL = try await resolvedBinaryURL()
+        let command = ([binaryURL.path(percentEncoded: false)] + arguments)
+            .map(Self.shellQuoted)
+            .joined(separator: " ")
+        let result = try await runner.run(
+            executableURL: URL(filePath: "/usr/bin/osascript"),
+            arguments: [
+                "-e", "on run argv",
+                "-e", "do shell script (item 1 of argv) with administrator privileges",
+                "-e", "end run",
+                command,
+            ],
+            environment: nil
+        )
+        guard result.exitCode != 0 else { return }
+        let message = (result.stderr.isEmpty ? result.stdout : result.stderr)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        // "User canceled. (-128)"
+        if message.contains("(-128)") { throw CancellationError() }
+        throw ContainerRuntimeError.commandFailed(exitCode: result.exitCode, stderr: Self.cleanOSAScriptError(message))
+    }
+
+    /// `'…'` with any `'` inside closed, escaped and reopened.
+    nonisolated static func shellQuoted(_ value: String) -> String {
+        "'" + value.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
+    }
+
+    /// osascript reports "0:93: execution error: <message> (1)": keep the message.
+    nonisolated static func cleanOSAScriptError(_ text: String) -> String {
+        guard let range = text.range(of: "execution error: ") else { return text }
+        var message = String(text[range.upperBound...])
+        if let code = message.range(of: #" \(-?\d+\)$"#, options: .regularExpression) {
+            message.removeSubrange(code)
+        }
+        return message
+    }
 }

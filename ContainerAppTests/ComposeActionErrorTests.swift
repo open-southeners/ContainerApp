@@ -204,8 +204,8 @@ private final class FailingStopMockRuntime: ContainerRuntime {
         try await inner.inspect(id: id)
     }
 
-    func logs(id: String, lines: Int) async throws -> String {
-        try await inner.logs(id: id, lines: lines)
+    func readLog(id: String, source: LogSource, after offset: UInt64?, tail: Int) async throws -> LogChunk {
+        try await inner.readLog(id: id, source: source, after: offset, tail: tail)
     }
 
     func stats(id: String?) async throws -> [ContainerStats] {
@@ -283,5 +283,33 @@ private final class FailingStopMockRuntime: ContainerRuntime {
 
     func deleteVolume(name: String) async throws {
         try await inner.deleteVolume(name: name)
+    }
+
+    func listNetworks() async throws -> [NetworkSummary] {
+        try await inner.listNetworks()
+    }
+
+    func createNetwork(name: String, mode: NetworkSummary.Mode, ipv4Subnet: String?) async throws {
+        try await inner.createNetwork(name: name, mode: mode, ipv4Subnet: ipv4Subnet)
+    }
+
+    func deleteNetwork(name: String) async throws {
+        try await inner.deleteNetwork(name: name)
+    }
+
+    func diskUsage() async throws -> DiskUsageSummary {
+        try await inner.diskUsage()
+    }
+
+    func listDNSDomains() async throws -> [String] {
+        try await inner.listDNSDomains()
+    }
+
+    func createDNSDomain(_ domain: String) async throws {
+        try await inner.createDNSDomain(domain)
+    }
+
+    func deleteDNSDomain(_ domain: String) async throws {
+        try await inner.deleteDNSDomain(domain)
     }
 }

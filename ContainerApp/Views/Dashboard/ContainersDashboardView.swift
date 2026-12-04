@@ -9,6 +9,8 @@ struct ContainersDashboardView: View {
 
     /// Whether the New Volume sheet is showing.
     @State private var isCreatingVolume = false
+    /// Whether the New Network sheet is showing.
+    @State private var isCreatingNetwork = false
 
     /// What the toolbar's Prune button prunes in the current section; `nil` hides it.
     /// Compose has no prune of its own (projects are removed inside
@@ -17,6 +19,7 @@ struct ContainersDashboardView: View {
         switch model.sidebarSelection {
         case .images: .danglingImages
         case .volumes: .unusedVolumes
+        case .networks: .unusedNetworks
         case .compose: nil
         case .all, .running, .stopped, .none: .stoppedContainers
         }
@@ -26,6 +29,7 @@ struct ContainersDashboardView: View {
         switch sectionPruneKind {
         case .danglingImages: "Prune Images"
         case .unusedVolumes: "Prune Volumes"
+        case .unusedNetworks: "Prune Networks"
         default: "Prune"
         }
     }
@@ -68,6 +72,15 @@ struct ContainersDashboardView: View {
                     .disabled(model.systemStatus != .running)
                 }
 
+                if model.sidebarSelection == .networks {
+                    Button {
+                        isCreatingNetwork = true
+                    } label: {
+                        Label("New Network", systemImage: "plus")
+                    }
+                    .disabled(model.systemStatus != .running)
+                }
+
                 if let kind = sectionPruneKind {
                     Button {
                         pruneKind = kind
@@ -82,6 +95,9 @@ struct ContainersDashboardView: View {
         }
         .sheet(isPresented: $isCreatingVolume) {
             NewVolumeSheet()
+        }
+        .sheet(isPresented: $isCreatingNetwork) {
+            NewNetworkSheet()
         }
         .task {
             // Initial full refresh (shows isLoading indicator)
