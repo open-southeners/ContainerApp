@@ -36,6 +36,13 @@ brew install --cask open-southeners/tap/container-app
 - Running containers with their CPU use, and the stopped ones one click away
 - Start or stop the container system, open the dashboard or Settings, quit
 
+### Widgets
+- **System** (small): running count, CPU graph and memory, like the menu bar
+- **Container** (small): one container of your choice, with Start or Stop
+- **Containers** (medium): the running containers with CPU and memory
+- **Overview** (large): system, running and stopped containers, Refresh and Open Dashboard
+- Tapping a container opens it in the dashboard; widgets update while Container is running
+
 ### Dashboard
 - Sidebar grouped into Containers (All / Running / Stopped), Resources (Images, Volumes, Networks) and Projects (Compose), with counts and the container system's status
 - Containers list with live CPU and memory, and a search field (⌘F) for each page
@@ -128,6 +135,7 @@ View → ContainersViewModel → ContainerRuntime → container-apiserver (XPC)
 - **`ProcessRunner`** — wraps `Foundation.Process`. Reads stdout and stderr concurrently to prevent pipe-buffer deadlocks; sets stdin to `/dev/null` so interactive prompts fail fast.
 - **Model mapping** (`ContainerAPIModels.swift`) — maps the library's `ManagedContainer`, `ContainerStats` and `ImageResource` to flat UI models (`ContainerSummary`, `ContainerStats`, `ImageSummary`). Container id doubles as name.
 - **Stats** — the runtime reports cumulative `cpuUsageUsec`; CPU % is derived from the delta between two samples in `ContainersViewModel.mergeStats`.
+- **Widgets** — the sandboxed widget extension can't reach the container system, so the app writes a `WidgetSnapshot` to a shared App Group folder after its live poll and reloads the widgets when a container or the system changes state. Start, Stop and Refresh in a widget queue a request there and post a Darwin notification the app answers. The App Group needs a team signature: ad-hoc builds run, but their widgets stay empty.
 - **`TerminalLauncher`** — opens a shell via `osascript → Terminal.app`. Validates the container id against `^[A-Za-z0-9._-]+$` before interpolation (injection defense).
 
 ## Project layout
@@ -144,6 +152,8 @@ ContainerApp/
     About/                       # About Container window
     Shared/                      # ErrorBannerView, EmptyStateView, state colours
   Utilities/                     # TerminalLauncher, ComposeFileParser, ComposeProjectStore
+ContainerWidgets/                # WidgetKit extension (sandboxed): widgets, timeline providers, intents
+Shared/                          # WidgetSnapshot and the App Group folder, compiled into the app and the widgets
 ContainerAppTests/               # Swift Testing suites
 Fixtures/                        # captured real CLI output (backs model-mapping tests)
 project.yml                      # XcodeGen spec — edit this, not the .xcodeproj

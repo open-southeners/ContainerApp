@@ -1,0 +1,140 @@
+import Foundation
+import Testing
+@testable import ContainerApp
+
+@Suite("Widget snapshot")
+struct WidgetSnapshotTests {
+
+    private func summary(_ id: String, _ state: ContainerState) -> ContainerSummary {
+        ContainerSummary(id: id, name: id, image: "alpine:3", state: state)
+    }
+
+    private func stats(_ id: String, memory: UInt64) -> ContainerStats {
+        ContainerStats(
+            id: id, name: nil, cpuPercent: 40, cpuUsageUsec: nil,
+            memoryUsageBytes: memory, memoryLimitBytes: 1 << 30,
+            memoryText: nil, networkText: nil, blockIOText: nil,
+            networkRxBytes: nil, networkTxBytes: nil,
+            blockReadBytes: nil, blockWriteBytes: nil, processCount: nil
+        )
+    }
+
+    @Test("Running containers come first, then the rest, each by name")
+    func sorting() {
+        let snapshot = WidgetSnapshot.make(
+            status: .running,
+            containers: [summary("zeta", .running), summary("beta", .stopped),
+                         summary("alpha", .running), summary("app10", .exited), summary("app2", .exited)],
+            statsHistory: [:],
+            systemHistory: SystemStatsHistory()
+        )
+        #expect(snapshot.containers.map(\.id) == ["alpha", "zeta", "app2", "app10", "beta"])
+        #expect(snapshot.running.count == 2)
+        #expect(snapshot.notRunning.count == 3)
+    }
+
+    @Test("Stats are carried for running containers only")
+    func stats() {
+        var history = ContainerStatsHistory()
+        history.record(stats("web", memory: 24 << 20), cpus: 2, at: Date(timeIntervalSince1970: 0))
+        var system = SystemStatsHistory()
+        system.record(cpuPercent: 30, memoryBytes: 512 << 20, memoryLimitBytes: 2 << 30)
+
+        let snapshot = WidgetSnapshot.make(
+            status: .running,
+            containers: [summary("web", .running)],
+            statsHistory: ["web": history],
+            systemHistory: system
+        )
+        let web = try! #require(snapshot.containers.first)
+        #expect(web.cpuPercent == 20)
+        #expect(web.memoryBytes == 24 << 20)
+        #expect(web.cpuHistory == [20])
+        #expect(snapshot.cpuPercent == 30)
+        #expect(snapshot.memoryFraction == 0.25)
+    }
+
+    @Test("A stopped system shows no containers or numbers")
+    func stoppedSystem() {
+        var system = SystemStatsHistory()
+        system.record(cpuPercent: 30, memoryBytes: 512, memoryLimitBytes: 1024)
+        let snapshot = WidgetSnapshot.make(
+            status: .stopped,
+            containers: [summary("web", .running)],
+            statsHistory: [:],
+            systemHistory: system
+        )
+        #expect(snapshot.system == .stopped)
+        #expect(snapshot.containers.isEmpty)
+        #expect(snapshot.cpuHistory.isEmpty)
+        #expect(snapshot.memoryFraction == 0)
+    }
+
+    @Test("The reload key changes with states, not with numbers")
+    func stateKey() {
+        var snapshot = WidgetSnapshot.make(
+            status: .running, containers: [summary("web", .running)],
+            statsHistory: [:], systemHistory: SystemStatsHistory()
+        )
+        let key = WidgetBridge.stateKey(snapshot)
+        snapshot.containers[0].cpuPercent = 99
+        snapshot.memoryBytes = 123
+        #expect(WidgetBridge.stateKey(snapshot) == key)
+        snapshot.containers[0].state = .stopped
+        #expect(WidgetBridge.stateKey(snapshot) != key)
+    }
+
+    @Test("Snapshots survive the trip through JSON")
+    func codable() throws {
+        let snapshot = WidgetSnapshot.make(
+            status: .running, containers: [summary("web", .running), summary("db", .stopped)],
+            statsHistory: [:], systemHistory: SystemStatsHistory(),
+            at: Date(timeIntervalSince1970: 1_800_000_000)
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        #expect(try decoder.decode(WidgetSnapshot.self, from: encoder.encode(snapshot)) == snapshot)
+    }
+
+    @Test("Requests older than a minute are dropped")
+    func requestAge() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        let queue = [
+            WidgetRequest(kind: .stop, containerID: "web", date: now.addingTimeInterval(-5)),
+            WidgetRequest(kind: .start, containerID: "old", date: now.addingTimeInterval(-61)),
+            WidgetRequest(kind: .refresh, containerID: nil, date: now.addingTimeInterval(-30)),
+        ]
+        let fresh = WidgetRequest.unexpired(queue, now: now)
+        #expect(fresh.map(\.kind) == [.refresh, .stop])
+    }
+
+    @Test("Container links round-trip ids, including ones with dots")
+    func containerURL() {
+        let url = WidgetShared.containerURL(id: "my.app-1")
+        #expect(url.absoluteString == "container-app://container/my.app-1")
+        #expect(WidgetShared.dashboardURL().host() == "dashboard")
+    }
+}
+
+@MainActor
+@Suite("Widget links")
+struct WidgetLinkTests {
+
+    @Test("A container link selects that container")
+    func opensContainer() {
+        let model = ContainersViewModel(runtime: MockContainerRuntime())
+        model.open(WidgetShared.containerURL(id: "postgres"))
+        #expect(model.selectedContainerID == "postgres")
+        #expect(model.sidebarSelection == .all)
+    }
+
+    @Test("Dashboard and foreign links leave the selection alone")
+    func ignoresOthers() {
+        let model = ContainersViewModel(runtime: MockContainerRuntime())
+        model.open(WidgetShared.dashboardURL())
+        model.open(URL(string: "https://example.com/container/web")!)
+        #expect(model.selectedContainerID == nil)
+    }
+}

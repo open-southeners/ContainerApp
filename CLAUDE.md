@@ -51,7 +51,7 @@ suite with `-only-testing:ContainerAppTests/<SuiteOrTestName>`.
 
 ## Versioning & releases
 
-`MARKETING_VERSION` in `project.yml` is the only source of the app's version; every CI build
+`MARKETING_VERSION` in `project.yml` (project-level `settings.base`) is the only source of the app's version; every CI build
 (branch, PR, tag) reports it. To release: bump it, move `## [Unreleased]` entries in CHANGELOG.md
 under `## [X.Y.Z] - <date>` and add its compare link, commit, then push a tag `X.Y.Z` (no `v`
 prefix). The release workflow fails if the tag doesn't match `MARKETING_VERSION` (a prerelease
@@ -208,6 +208,22 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
 - **Menu bar label** — `MenuBarLabel` renders the icon, count, sparkline and RAM into one
   template `NSImage` with `ImageRenderer`, because `MenuBarExtra` labels only reliably draw
   a single image and text.
+- **Widgets** (`ContainerWidgets/`, a WidgetKit app extension; `Shared/` is compiled into both
+  targets, and the widget target also compiles `ContainerState`, `StatsGraphics` and the state
+  colours from the app) — extensions must be sandboxed, so the widgets never talk to the
+  apiserver. `WidgetBridge` writes a `WidgetSnapshot` JSON to the App Group folder after each
+  live poll (on any state change, else at most every 30 s while numbers change; retries every
+  60 s after a failed write) and calls `reloadAllTimelines()` only on state changes, because
+  macOS budgets widget reloads; timelines also refresh every 5 min. Widget buttons
+  (`Button(intent:)`) append a `WidgetRequest` to a queue file and post the Darwin notification
+  `<group>.widget-request`; the app starts/stops/refreshes and republishes. Requests older than
+  60 s are dropped. Links use `container-app://dashboard` and `container-app://container/<id>`
+  (`ContainersViewModel.open(_:)`). The group is `$(TeamIdentifierPrefix)com.opensoutheners.ContainerApp`
+  and is read at runtime from the signature (`WidgetShared.groupIdentifier`); **ad-hoc builds
+  can't write the group folder**, so widget data only flows in team-signed builds.
+  `sign-and-notarize.sh` substitutes the team prefix and signs the `.appex` before the app.
+  `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` live in project-level `settings.base` so both
+  targets share them.
 - **`TerminalLauncher`** (`Utilities/`) — opens a shell via osascript→Terminal.app. Two layers:
   `shellCommand(forContainerID:)` is pure/testable and **validates the id against
   `^[A-Za-z0-9._-]+$` (and rejects leading `-`) before interpolating it unquoted** into the shell

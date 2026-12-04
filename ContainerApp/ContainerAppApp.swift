@@ -50,7 +50,13 @@ struct ContainerAppApp: App {
         Window("Containers", id: "containers-window") {
             ContainersDashboardView()
                 .environment(model)
+                // Links from the widgets (container-app://…).
+                .onOpenURL { url in
+                    NSApp.activate()
+                    model.open(url)
+                }
         }
+        .handlesExternalEvents(matching: [WidgetShared.urlScheme])
         .defaultSize(width: 1100, height: 720)
         .commands {
             CommandGroup(replacing: .appInfo) { AboutCommand() }

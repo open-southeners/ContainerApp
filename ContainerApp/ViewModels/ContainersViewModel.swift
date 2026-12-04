@@ -126,6 +126,7 @@ final class ContainersViewModel {
     var isLogPaused = false
     /// Where the next log read starts; nil reads the tail afresh.
     private var logOffset: UInt64?
+    @ObservationIgnored private let widgetBridge = WidgetBridge()
     /// A read of the log has finished (or failed) since it was last reset.
     private(set) var hasReadLog = false
     /// Bumped whenever the shown log starts over, so the view replaces its text.
@@ -503,6 +504,9 @@ final class ContainersViewModel {
     /// open. Calling it again does nothing.
     func startLivePolling() {
         guard livePollTask == nil else { return }
+        widgetBridge.start { [weak self] requests in
+            await self?.perform(requests)
+        }
         livePollTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.pollLive()
@@ -520,6 +524,7 @@ final class ContainersViewModel {
         guard status == .running else {
             if !statsHistory.isEmpty { statsHistory = [:] }
             systemStatsHistory.reset()
+            publishWidgetSnapshot()
             return
         }
 
@@ -531,6 +536,37 @@ final class ContainersViewModel {
         containers = freshContainers
         mergeStats(freshStats)
         recordHistory(at: Date())
+        publishWidgetSnapshot()
+    }
+
+    // MARK: Widgets
+
+    /// Hands the widgets the current state (see `WidgetBridge`).
+    func publishWidgetSnapshot(force: Bool = false) {
+        widgetBridge.publish(
+            .make(status: systemStatus, containers: containers, statsHistory: statsHistory,
+                  systemHistory: systemStatsHistory),
+            force: force
+        )
+    }
+
+    /// Carries out start, stop and refresh taps from the widgets, then updates them.
+    func perform(_ requests: [WidgetRequest]) async {
+        for request in requests {
+            switch request.kind {
+            case .start:
+                if let container = containers.first(where: { $0.id == request.containerID }) {
+                    await start(container)
+                }
+            case .stop:
+                if let container = containers.first(where: { $0.id == request.containerID }) {
+                    await stop(container)
+                }
+            case .refresh:
+                await refresh(quiet: true)
+            }
+        }
+        publishWidgetSnapshot(force: true)
     }
 
     /// Appends the merged `stats` to each container's history and the system history.
@@ -1315,6 +1351,16 @@ final class ContainersViewModel {
     func showContainer(id: String) {
         sidebarSelection = .all
         selectedContainerID = id
+    }
+
+    /// Opens what a widget's link points to: `container-app://container/<id>` selects
+    /// that container; `container-app://dashboard` just shows the dashboard.
+    func open(_ url: URL) {
+        guard url.scheme == WidgetShared.urlScheme, url.host() == "container" else { return }
+        let id = url.path(percentEncoded: false).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard !id.isEmpty else { return }
+        showContainer(id: id)
+        detailTab = .overview
     }
 
     // MARK: Compose actions

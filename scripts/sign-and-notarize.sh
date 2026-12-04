@@ -8,6 +8,8 @@
 # Environment:
 #   SIGN_IDENTITY     Signing identity; default "Developer ID Application".
 #   SIGN_KEYCHAIN     Keychain holding it (CI uses a temporary one); optional.
+#   APPLE_TEAM_ID     Team of the identity; read from the identity's name when unset.
+#                     It prefixes the App Group the app shares with its widgets.
 #   Notarization credentials, one of:
 #     APPLE_ID + APPLE_PASSWORD + APPLE_TEAM_ID   Apple ID with an app-specific password (CI)
 #     NOTARY_PROFILE                              a `notarytool store-credentials` profile
@@ -17,7 +19,6 @@ set -euo pipefail
 APP="${1:?usage: sign-and-notarize.sh <Container.app> <output.zip>}"
 ZIP="${2:?usage: sign-and-notarize.sh <Container.app> <output.zip>}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-ENTITLEMENTS="${ROOT}/ContainerApp/ContainerApp.entitlements"
 IDENTITY="${SIGN_IDENTITY:-Developer ID Application}"
 
 keychain_args=()
@@ -25,11 +26,40 @@ if [[ -n "${SIGN_KEYCHAIN:-}" ]]; then
   keychain_args=(--keychain "${SIGN_KEYCHAIN}")
 fi
 
+TEAM_ID="${APPLE_TEAM_ID:-}"
+if [[ -z "${TEAM_ID}" ]]; then
+  TEAM_ID="$(security find-identity -v -p codesigning ${SIGN_KEYCHAIN:-} \
+    | grep -F "${IDENTITY}" | head -1 | sed -nE 's/.*\(([A-Z0-9]{10})\)".*/\1/p')"
+fi
+if [[ -z "${TEAM_ID}" ]]; then
+  echo "error: couldn't tell the team of \"${IDENTITY}\"; set APPLE_TEAM_ID" >&2
+  exit 1
+fi
+
+# The entitlements files use Xcode's $(TeamIdentifierPrefix), which codesign doesn't
+# expand: write copies with the team filled in.
+WORK="$(mktemp -d)"
+trap 'rm -rf "${WORK}"' EXIT
+entitlements() {
+  sed "s/\$(TeamIdentifierPrefix)/${TEAM_ID}./g" "$1" > "${WORK}/$2"
+  echo "${WORK}/$2"
+}
+APP_ENTITLEMENTS="$(entitlements "${ROOT}/ContainerApp/ContainerApp.entitlements" app.entitlements)"
+WIDGET_ENTITLEMENTS="$(entitlements "${ROOT}/ContainerWidgets/ContainerWidgets.entitlements" widgets.entitlements)"
+
+sign() {
+  codesign --force --options runtime --timestamp \
+    --entitlements "$1" \
+    --sign "${IDENTITY}" ${keychain_args[@]+"${keychain_args[@]}"} \
+    "$2"
+}
+
+# Inside out: the widget extension, then the app around it.
+WIDGETS="${APP}/Contents/PlugIns/ContainerWidgets.appex"
+echo "Signing ${WIDGETS} as \"${IDENTITY}\""
+sign "${WIDGET_ENTITLEMENTS}" "${WIDGETS}"
 echo "Signing ${APP} as \"${IDENTITY}\""
-codesign --force --options runtime --timestamp \
-  --entitlements "${ENTITLEMENTS}" \
-  --sign "${IDENTITY}" ${keychain_args[@]+"${keychain_args[@]}"} \
-  "${APP}"
+sign "${APP_ENTITLEMENTS}" "${APP}"
 codesign --verify --strict --deep --verbose=2 "${APP}"
 
 rm -f "${ZIP}"
