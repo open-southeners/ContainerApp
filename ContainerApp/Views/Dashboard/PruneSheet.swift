@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// Confirms a prune after listing what it deletes and the disk space each item holds.
+/// For `.everything` the list is grouped by category, each with a checkbox to keep it.
 struct PruneSheet: View {
     let kind: PruneKind
 
@@ -14,6 +15,8 @@ struct PruneSheet: View {
     }
 
     @State private var phase: Phase = .measuring
+    /// The categories the user left checked (`.everything` only).
+    @State private var included: Set<PruneCategory> = Set(PruneCategory.allCases)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -27,13 +30,18 @@ struct PruneSheet: View {
             }
 
             content
-                .frame(maxWidth: .infinity, minHeight: 120, maxHeight: 280)
+                .frame(maxWidth: .infinity, minHeight: 120)
 
             buttons
         }
         .padding(20)
-        .frame(width: 460)
+        .frame(width: 480)
         .task { await load() }
+    }
+
+    /// What confirming would delete: the preview, limited to the checked categories.
+    private func selection(of preview: PrunePreview) -> PrunePreview {
+        kind == .everything ? preview.including(included) : preview
     }
 
     // MARK: Content
@@ -54,21 +62,40 @@ struct PruneSheet: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .ready(let preview):
+            let selected = selection(of: preview)
             VStack(alignment: .leading, spacing: 8) {
-                List(preview.candidates) { candidate in
-                    row(candidate)
+                List {
+                    if kind == .everything {
+                        ForEach(preview.categories, id: \.self) { category in
+                            Section {
+                                ForEach(preview.candidates(in: category)) { candidate in
+                                    row(candidate, isIncluded: selected.candidates.contains(candidate))
+                                }
+                            } header: {
+                                categoryHeader(category, in: preview)
+                            }
+                        }
+                    } else {
+                        ForEach(preview.candidates) { candidate in
+                            row(candidate, isIncluded: true)
+                        }
+                    }
                 }
                 .listStyle(.bordered(alternatesRowBackgrounds: true))
+                // A List has no height of its own, so in a sheet the footnotes squeeze it
+                // to nothing: size it to its rows, scrolling past a cap.
+                .frame(minHeight: 110, idealHeight: listHeight(for: preview))
 
                 HStack(alignment: .firstTextBaseline) {
-                    Text(kind == .danglingImages ? "Frees at least" : "Frees about")
+                    Text(selected.categories.contains(.images) ? "Frees at least" : "Frees about")
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text(DiskSizeFormat.bytes(preview.totalBytes))
+                    Text(DiskSizeFormat.bytes(selected.totalBytes))
                         .font(.title3.weight(.semibold))
                         .monospacedDigit()
+                        .contentTransition(.numericText())
                 }
-                if let footnote = footnote(for: preview) {
+                ForEach(footnotes(for: selected), id: \.self) { footnote in
                     Text(footnote)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -78,13 +105,41 @@ struct PruneSheet: View {
         }
     }
 
-    private func row(_ candidate: PruneCandidate) -> some View {
+    /// Room for every row (two lines each) and group header, up to a cap.
+    private func listHeight(for preview: PrunePreview) -> CGFloat {
+        let headers = kind == .everything ? CGFloat(preview.categories.count) * 32 : 0
+        return min(CGFloat(preview.candidates.count) * 40 + headers + 8, kind == .everything ? 360 : 260)
+    }
+
+    private func categoryHeader(_ category: PruneCategory, in preview: PrunePreview) -> some View {
+        let candidates = preview.candidates(in: category)
+        let total = candidates.reduce(Int64(0)) { $0 + ($1.sizeBytes ?? 0) }
+        return HStack {
+            Toggle(isOn: Binding(
+                get: { included.contains(category) },
+                set: { isOn in
+                    withAnimation {
+                        if isOn { included.insert(category) } else { included.remove(category) }
+                    }
+                }
+            )) {
+                Text("\(category.title) (\(candidates.count))")
+            }
+            .toggleStyle(.checkbox)
+            Spacer()
+            Text(DiskSizeFormat.bytes(total))
+                .monospacedDigit()
+        }
+    }
+
+    private func row(_ candidate: PruneCandidate, isIncluded: Bool) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: kind == .danglingImages ? "square.stack.3d.up" : "shippingbox")
+            Image(systemName: candidate.category.systemImage)
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 1) {
                 Text(candidate.name)
                     .lineLimit(1)
+                    .truncationMode(.middle)
                 if let detail = candidate.detail {
                     Text(detail)
                         .font(.caption)
@@ -98,7 +153,9 @@ struct PruneSheet: View {
                 .monospacedDigit()
                 .foregroundStyle(candidate.sizeBytes == nil ? .secondary : .primary)
         }
+        .opacity(isIncluded ? 1 : 0.4)
         .accessibilityElement(children: .combine)
+        .accessibilityHint(isIncluded ? "" : "Kept")
     }
 
     // MARK: Buttons
@@ -107,12 +164,14 @@ struct PruneSheet: View {
         HStack {
             Spacer()
             if case .ready(let preview) = phase, !preview.isEmpty {
+                let selected = selection(of: preview)
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button(pruneButtonTitle(preview), role: .destructive) {
+                Button(pruneButtonTitle(selected), role: .destructive) {
                     dismiss()
-                    Task { await model.prune(preview) }
+                    Task { await model.prune(selected) }
                 }
+                .disabled(selected.isEmpty)
             } else {
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.cancelAction)
@@ -125,7 +184,9 @@ struct PruneSheet: View {
     private var title: String {
         switch kind {
         case .stoppedContainers: "Prune stopped containers"
+        case .unusedVolumes: "Prune unused volumes"
         case .danglingImages: "Prune dangling images"
+        case .everything: "Prune everything unused"
         }
     }
 
@@ -133,35 +194,49 @@ struct PruneSheet: View {
         switch kind {
         case .stoppedContainers:
             "These containers and their disk images are deleted for good. Running containers stay."
+        case .unusedVolumes:
+            "Volumes no container mounts are deleted, with everything stored in them."
         case .danglingImages:
             "Untagged images that no container uses are deleted. Tagged images stay."
+        case .everything:
+            "Stopped containers, the volumes no other container mounts, and untagged images are deleted. Running containers, their volumes and tagged images stay. Uncheck anything you want to keep."
         }
     }
 
     private var emptyMessage: String {
         switch kind {
         case .stoppedContainers: "There are no stopped containers."
+        case .unusedVolumes: "There are no unused volumes."
         case .danglingImages: "There are no dangling images."
+        case .everything: "There's nothing to prune."
         }
     }
 
-    private func pruneButtonTitle(_ preview: PrunePreview) -> String {
-        let count = preview.candidates.count
+    private func pruneButtonTitle(_ selected: PrunePreview) -> String {
+        let count = selected.candidates.count
         switch kind {
         case .stoppedContainers: return count == 1 ? "Delete 1 Container" : "Delete \(count) Containers"
+        case .unusedVolumes: return count == 1 ? "Delete 1 Volume" : "Delete \(count) Volumes"
         case .danglingImages: return count == 1 ? "Delete 1 Image" : "Delete \(count) Images"
+        case .everything: return count == 1 ? "Delete 1 Item" : "Delete \(count) Items"
         }
     }
 
-    private func footnote(for preview: PrunePreview) -> String? {
-        switch kind {
-        case .danglingImages:
-            "Sizes are the downloaded layers. Unpacked copies are freed too, and layers other images share stay."
-        case .stoppedContainers where preview.hasUnmeasuredSizes:
-            "Some containers couldn't be measured, so the total may be higher."
-        case .stoppedContainers:
-            nil
+    private func footnotes(for selected: PrunePreview) -> [String] {
+        var notes: [String] = []
+        if selected.categories.contains(.volumes) {
+            notes.append("Data in deleted volumes can't be recovered.")
         }
+        if selected.candidates.contains(where: { $0.category == .volumes && !$0.requires.isEmpty }) {
+            notes.append("Volumes marked “Used by” go because the stopped containers that use them are deleted too.")
+        }
+        if selected.categories.contains(.images) {
+            notes.append("Image sizes are the downloaded layers. Unpacked copies are freed too, and layers other images share stay.")
+        }
+        if selected.hasUnmeasuredSizes {
+            notes.append("Some items couldn't be measured, so the total may be higher.")
+        }
+        return notes
     }
 
     // MARK: Loading

@@ -4,21 +4,65 @@ import Foundation
 enum PruneKind: Sendable, Hashable, Identifiable {
     /// Every stopped container (`container prune`).
     case stoppedContainers
+    /// Volumes no container mounts (`container volume prune`).
+    case unusedVolumes
     /// Untagged images (`container image prune`).
     case danglingImages
+    /// All three at once: stopped containers, then the volumes only they used along
+    /// with the unused ones, then dangling images.
+    case everything
 
     var id: Self { self }
 }
 
-/// One container or image a prune would delete, with the disk space it holds.
+/// The kind of thing a prune candidate is; also the order a prune deletes them in.
+enum PruneCategory: Int, Sendable, Hashable, CaseIterable, Comparable {
+    case containers
+    case volumes
+    case images
+
+    static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+
+    var title: String {
+        switch self {
+        case .containers: "Stopped containers"
+        case .volumes: "Unused volumes"
+        case .images: "Dangling images"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .containers: "shippingbox"
+        case .volumes: "cylinder"
+        case .images: "square.stack.3d.up"
+        }
+    }
+
+    /// "1 container", "3 volumes".
+    func count(_ value: Int) -> String {
+        let noun = switch self {
+        case .containers: "container"
+        case .volumes: "volume"
+        case .images: "image"
+        }
+        return value == 1 ? "1 \(noun)" : "\(value) \(noun)s"
+    }
+}
+
+/// One container, volume or image a prune would delete, with the disk space it holds.
 struct PruneCandidate: Identifiable, Hashable, Sendable {
-    /// Container id, or image reference.
+    /// Container id, volume name, or image reference.
     let id: String
+    let category: PruneCategory
     let name: String
-    /// Secondary line: the container's image, or the image's short digest.
+    /// Secondary line: the container's image, the volume's users, the image's short digest.
     let detail: String?
     /// Bytes allocated on disk; `nil` when it couldn't be measured.
     let sizeBytes: Int64?
+    /// Containers that must be deleted first: a volume only stopped containers mount
+    /// is unused only once they're gone.
+    var requires: Set<String> = []
 }
 
 /// What a prune would delete, measured before the user confirms it.
@@ -37,6 +81,47 @@ struct PrunePreview: Sendable, Hashable {
     }
 
     var isEmpty: Bool { candidates.isEmpty }
+
+    /// The categories that have candidates, in deletion order.
+    var categories: [PruneCategory] {
+        PruneCategory.allCases.filter { category in candidates.contains { $0.category == category } }
+    }
+
+    func candidates(in category: PruneCategory) -> [PruneCandidate] {
+        candidates.filter { $0.category == category }
+    }
+
+    /// The preview limited to `categories`. A candidate that needs containers
+    /// deleted first is dropped when those containers aren't deleted.
+    func including(_ categories: Set<PruneCategory>) -> PrunePreview {
+        let kept = candidates.filter { categories.contains($0.category) }
+        let deletedContainers = Set(kept.filter { $0.category == .containers }.map(\.id))
+        return PrunePreview(kind: kind, candidates: kept.filter { $0.requires.isSubset(of: deletedContainers) })
+    }
+}
+
+/// How many of each category a prune deleted, and the space that freed.
+struct PruneResult: Sendable, Hashable {
+    var containers = 0
+    var volumes = 0
+    var images = 0
+    var freedBytes: Int64 = 0
+
+    var isEmpty: Bool { containers + volumes + images == 0 }
+
+    /// e.g. "Deleted 2 containers, 1 volume and 1 image and freed 4.6 GB".
+    var summary: String {
+        let parts = [
+            (PruneCategory.containers, containers), (.volumes, volumes), (.images, images),
+        ].filter { $0.1 > 0 }.map { $0.0.count($0.1) }
+        let list: String
+        switch parts.count {
+        case 0: list = "nothing"
+        case 1: list = parts[0]
+        default: list = parts.dropLast().joined(separator: ", ") + " and " + parts.last!
+        }
+        return "Deleted \(list) and freed \(DiskSizeFormat.bytes(freedBytes))"
+    }
 }
 
 enum DiskSizeFormat {

@@ -269,7 +269,19 @@ private final class FailingStopMockRuntime: ContainerRuntime {
         try await inner.deleteImage(reference: reference)
     }
 
-    func pruneImages() async throws -> String {
+    func pruneImages() async throws -> Int64 {
         try await inner.pruneImages()
+    }
+
+    func listVolumes() async throws -> [VolumeSummary] {
+        try await inner.listVolumes()
+    }
+
+    func createVolume(name: String) async throws {
+        try await inner.createVolume(name: name)
+    }
+
+    func deleteVolume(name: String) async throws {
+        try await inner.deleteVolume(name: name)
     }
 }

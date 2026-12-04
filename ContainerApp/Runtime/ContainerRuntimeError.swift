@@ -12,6 +12,16 @@ enum ContainerRuntimeError: Error {
     case systemNotRunning
 }
 
+extension ContainerRuntimeError {
+    /// The container system can't be reached at all (stopped or not installed).
+    var isSystemUnavailable: Bool {
+        switch self {
+        case .systemNotRunning, .cliNotFound: true
+        default: false
+        }
+    }
+}
+
 // MARK: - LocalizedError
 
 extension ContainerRuntimeError: LocalizedError {

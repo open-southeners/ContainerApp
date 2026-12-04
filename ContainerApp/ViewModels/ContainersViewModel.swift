@@ -8,6 +8,7 @@ enum SidebarSection: String, CaseIterable, Hashable {
     case running
     case stopped
     case images
+    case volumes
     case compose
     case settings
 
@@ -17,6 +18,7 @@ enum SidebarSection: String, CaseIterable, Hashable {
         case .running:  return "Running"
         case .stopped:  return "Stopped"
         case .images:   return "Images"
+        case .volumes:  return "Volumes"
         case .compose:  return "Compose"
         case .settings: return "Settings"
         }
@@ -28,6 +30,7 @@ enum SidebarSection: String, CaseIterable, Hashable {
         case .running:  return "play.circle"
         case .stopped:  return "stop.circle"
         case .images:   return "externaldrive"
+        case .volumes:  return "cylinder"
         case .compose:  return "square.stack.3d.up"
         case .settings: return "gear"
         }
@@ -120,9 +123,19 @@ final class ContainersViewModel {
     }
     /// `container image inspect` for the selected image: its JSON and details.
     var imageInspection: ImageInspection?
-    /// Transient result of the most recent prune, e.g. `"Reclaimed 12 MB in disk space"`
-    /// or `"Deleted 2 containers and freed 4.6 GB"`.  Cleared when the user dismisses.
+    /// Transient result of the most recent prune, e.g. `"Deleted 2 containers and
+    /// freed 4.6 GB"`.  Cleared when the user dismisses.
     var pruneSummary: String?
+
+    // MARK: Volume state
+
+    /// All volumes, refreshed alongside containers.
+    var volumes: [VolumeSummary] = []
+    /// The name of the selected volume row, driving the detail panel.
+    var selectedVolumeName: String?
+    /// Column sort of the volumes table. Empty keeps the runtime's order.
+    var volumeSortOrder: [KeyPathComparator<VolumeSummary>] = []
+    var volumeSearchText = ""
 
     // MARK: Compose state
 
@@ -253,7 +266,7 @@ final class ContainersViewModel {
             filtered = containers.filter { $0.state == .running }
         case .stopped:
             filtered = containers.filter { $0.state != .running }
-        case .images, .compose, .settings:
+        case .images, .volumes, .compose, .settings:
             return []
         }
         let searched = filtered.filter { Self.matchesSearch(containerSearchText, $0.name, $0.image) }
@@ -288,6 +301,7 @@ final class ContainersViewModel {
         // one does not cancel the other's in-flight work.
         async let statsResult = fetchStats()
         async let imagesResult = fetchImages()
+        async let volumesResult = fetchVolumes()
         async let composeResult = fetchComposeProjects()
 
         switch await statsResult {
@@ -303,6 +317,13 @@ final class ContainersViewModel {
             images = Self.markInUse(freshImages, containers: containers)
         case .failure(let error):
             // Non-fatal: keep stale image list, surface a non-blocking error message.
+            errorMessage = error.localizedDescription
+        }
+
+        switch await volumesResult {
+        case .success(let freshVolumes):
+            volumes = freshVolumes
+        case .failure(let error):
             errorMessage = error.localizedDescription
         }
 
@@ -332,6 +353,11 @@ final class ContainersViewModel {
     /// sibling tasks.
     private func fetchImages() async -> Result<[ImageSummary], any Error> {
         do { return .success(try await runtime.listImages()) }
+        catch { return .failure(error) }
+    }
+
+    private func fetchVolumes() async -> Result<[VolumeSummary], any Error> {
+        do { return .success(try await runtime.listVolumes()) }
         catch { return .failure(error) }
     }
 
@@ -662,6 +688,17 @@ final class ContainersViewModel {
         return imageSortOrder.isEmpty ? searched : searched.sorted(using: imageSortOrder)
     }
 
+    /// The volumes matching the search, in the order chosen by clicking the headers.
+    var sortedVolumes: [VolumeSummary] {
+        let searched = volumes.filter { Self.matchesSearch(volumeSearchText, $0.name) }
+        return volumeSortOrder.isEmpty ? searched : searched.sorted(using: volumeSortOrder)
+    }
+
+    var selectedVolume: VolumeSummary? {
+        guard let selectedVolumeName else { return nil }
+        return volumes.first { $0.name == selectedVolumeName }
+    }
+
     /// Compose projects as table rows, in the order chosen by clicking the headers.
     var composeProjectRows: [ComposeProjectRow] {
         let duplicates = duplicateProjectNames
@@ -713,6 +750,7 @@ final class ContainersViewModel {
                 containers = []
                 stats = []
                 images = []
+                volumes = []
                 // composeProjects comes from disk — do not clear it here.
                 return
             case .systemNotRunning:
@@ -721,6 +759,7 @@ final class ContainersViewModel {
                 containers = []
                 stats = []
                 images = []
+                volumes = []
                 // composeProjects comes from disk — do not clear it here.
                 return
             case .composeCLINotFound:
@@ -899,52 +938,76 @@ final class ContainersViewModel {
         try await runtime.prunePreview(kind)
     }
 
-    /// Deletes what `preview` listed and puts the space freed in `pruneSummary`.
+    /// Deletes what `preview` listed and puts what was freed in `pruneSummary`.
     ///
-    /// Stopped containers are deleted one by one, so only what the user confirmed goes:
+    /// Stopped containers go first, one by one, so only what the user confirmed goes:
     /// one started since the preview fails to delete and is reported, one already gone
-    /// is skipped.  Dangling images go through `pruneImages()`, whose summary is the
-    /// runtime's own count of what it reclaimed.
+    /// is skipped.  Volumes follow, skipping any whose containers weren't all deleted.
+    /// Dangling images go last through `pruneImages()`, which reports the space it
+    /// actually reclaimed.
     func prune(_ preview: PrunePreview) async {
-        guard preview.kind == .stoppedContainers else {
-            await pruneImages()
-            return
-        }
-        var freedBytes: Int64 = 0
-        var deleted = 0
+        var result = PruneResult()
         var failed: [String] = []
-        for candidate in preview.candidates {
+        var deletedContainers: Set<String> = []
+
+        func attempt(_ candidate: PruneCandidate, _ body: () async throws -> Void) async throws -> Bool {
             do {
-                try await runtime.delete(id: candidate.id)
-                freedBytes += candidate.sizeBytes ?? 0
-                deleted += 1
+                try await body()
+                result.freedBytes += candidate.sizeBytes ?? 0
+                return true
             } catch ContainerRuntimeError.notFound {
-                continue
-            } catch ContainerRuntimeError.systemNotRunning {
-                handle(ContainerRuntimeError.systemNotRunning)
-                return
-            } catch ContainerRuntimeError.cliNotFound {
-                handle(ContainerRuntimeError.cliNotFound)
-                return
+                return false
+            } catch let error as ContainerRuntimeError
+                where error.isSystemUnavailable {
+                throw error
             } catch {
                 failed.append(candidate.name)
+                return false
             }
         }
-        await refresh()
-        if selectedContainer == nil {
-            selectedContainerID = nil
+
+        do {
+            for candidate in preview.candidates(in: .containers) {
+                if try await attempt(candidate, { try await runtime.delete(id: candidate.id) }) {
+                    result.containers += 1
+                    deletedContainers.insert(candidate.id)
+                }
+            }
+            for candidate in preview.candidates(in: .volumes) {
+                guard candidate.requires.isSubset(of: deletedContainers) else {
+                    failed.append(candidate.name)
+                    continue
+                }
+                if try await attempt(candidate, { try await runtime.deleteVolume(name: candidate.name) }) {
+                    result.volumes += 1
+                }
+            }
+            let images = preview.candidates(in: .images)
+            if !images.isEmpty {
+                do {
+                    result.freedBytes += try await runtime.pruneImages()
+                    result.images = images.count
+                } catch let error as ContainerRuntimeError
+                    where error.isSystemUnavailable {
+                    throw error
+                } catch {
+                    failed.append("dangling images")
+                }
+            }
+        } catch {
+            handle(error)
+            return
         }
+
+        await refresh()
+        if selectedContainer == nil { selectedContainerID = nil }
+        if selectedVolume == nil { selectedVolumeName = nil }
+        if selectedImage == nil { selectedImageID = nil }
         // After the refresh, which clears `errorMessage` when it succeeds.
-        pruneSummary = deleted > 0 ? Self.containerPruneSummary(deleted: deleted, freedBytes: freedBytes) : nil
+        pruneSummary = result.isEmpty ? nil : result.summary
         if !failed.isEmpty {
             errorMessage = "Couldn't delete \(failed.joined(separator: ", "))."
         }
-    }
-
-    /// e.g. "Deleted 2 containers and freed 4.6 GB".
-    nonisolated static func containerPruneSummary(deleted: Int, freedBytes: Int64) -> String {
-        let containers = deleted == 1 ? "1 container" : "\(deleted) containers"
-        return "Deleted \(containers) and freed \(DiskSizeFormat.bytes(freedBytes))"
     }
 
     // MARK: Image actions
@@ -982,16 +1045,40 @@ final class ContainersViewModel {
         }
     }
 
-    /// Runs `container image prune` (dangling images only) and stores the
-    /// CLI summary line in `pruneSummary` for display, then refreshes.
-    func pruneImages() async {
+    // MARK: Volume actions
+
+    /// Creates an empty volume named `name`. Returns `false` and sets `errorMessage`
+    /// when it couldn't be created.
+    @discardableResult
+    func createVolume(named rawName: String) async -> Bool {
+        let name = rawName.trimmingCharacters(in: .whitespaces)
         do {
-            pruneSummary = try await runtime.pruneImages()
+            try await runtime.createVolume(name: name)
+            errorMessage = nil
+            await refresh()
+            selectedVolumeName = name
+            return true
+        } catch {
+            handle(error)
+            return false
+        }
+    }
+
+    func deleteVolume(_ volume: VolumeSummary) async {
+        do {
+            try await runtime.deleteVolume(name: volume.name)
+            if selectedVolumeName == volume.name { selectedVolumeName = nil }
             errorMessage = nil
             await refresh()
         } catch {
             handle(error)
         }
+    }
+
+    /// Switches the dashboard to the container `id` with it selected.
+    func showContainer(id: String) {
+        sidebarSelection = .all
+        selectedContainerID = id
     }
 
     // MARK: Compose actions

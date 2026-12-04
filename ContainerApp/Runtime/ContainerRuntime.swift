@@ -12,8 +12,9 @@ protocol ContainerRuntime: Sendable {
     func kill(id: String) async throws
     func delete(id: String) async throws
     /// What a prune of `kind` would delete, with the disk space each item holds.
-    /// Stopped containers are deleted one by one from this list (`delete(id:)`), so
-    /// the user confirms exactly what goes; dangling images go through `pruneImages()`.
+    /// Stopped containers and volumes are deleted one by one from this list
+    /// (`delete(id:)`, `deleteVolume(name:)`), so the user confirms exactly what goes;
+    /// dangling images go through `pruneImages()`.
     func prunePreview(_ kind: PruneKind) async throws -> PrunePreview
     func startSystem() async throws
     func stopSystem() async throws
@@ -37,7 +38,15 @@ protocol ContainerRuntime: Sendable {
     func inspectImage(reference: String) async throws -> ImageInspection
     /// `container image delete <reference>` — removes the image from the local store.
     func deleteImage(reference: String) async throws
-    /// `container image prune` — removes dangling images and returns the CLI summary line
-    /// (e.g. `"Reclaimed Zero KB in disk space"`).
-    func pruneImages() async throws -> String
+    /// `container image prune` — removes dangling images and returns the bytes reclaimed.
+    func pruneImages() async throws -> Int64
+
+    // MARK: - Volume management
+
+    /// `container volume list`, with each volume's disk use and the containers mounting it.
+    func listVolumes() async throws -> [VolumeSummary]
+    /// `container volume create <name>`.
+    func createVolume(name: String) async throws
+    /// `container volume delete <name>`; fails while a container mounts it.
+    func deleteVolume(name: String) async throws
 }

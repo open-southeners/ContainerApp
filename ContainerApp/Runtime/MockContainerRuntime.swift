@@ -5,6 +5,7 @@ import Foundation
 actor MockStore {
     var containers: [ContainerSummary] = MockContainerRuntime.seedContainers
     var images: [ImageSummary] = MockContainerRuntime.seedImages
+    var volumes: [VolumeSummary] = MockContainerRuntime.seedVolumes
 
     func list() -> [ContainerSummary] { containers }
     func listImages() -> [ImageSummary] { images }
@@ -61,22 +62,48 @@ actor MockStore {
         images.removeAll { $0.reference == reference }
     }
 
-    /// Removes untagged images that no container uses and returns a plausible
-    /// "Reclaimed … in disk space" summary string.
-    func pruneImages(containerRefs: Set<String>) -> String {
+    /// Removes untagged images that no container uses and returns the bytes reclaimed.
+    func pruneImages(containerRefs: Set<String>) -> Int64 {
         var reclaimedBytes: Int64 = 0
         images.removeAll { image in
             guard image.tag == nil, !containerRefs.contains(image.reference) else { return false }
             reclaimedBytes += image.sizeBytes ?? 0
             return true
         }
-        if reclaimedBytes == 0 {
-            return "Reclaimed Zero KB in disk space"
+        return reclaimedBytes
+    }
+
+    /// Volumes, with `usedBy` limited to the containers that still exist.
+    func listVolumes() -> [VolumeSummary] {
+        let ids = Set(containers.map(\.id))
+        return volumes.map { volume in
+            var volume = volume
+            volume.usedBy = volume.usedBy.filter(ids.contains)
+            return volume
         }
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .binary
-        let formatted = formatter.string(fromByteCount: reclaimedBytes)
-        return "Reclaimed \(formatted) in disk space"
+    }
+
+    func createVolume(name: String) throws {
+        guard !volumes.contains(where: { $0.name == name }) else {
+            throw ContainerRuntimeError.requestFailed(message: "volume '\(name)' already exists")
+        }
+        volumes.append(VolumeSummary(
+            name: name, driver: "local", format: "ext4",
+            source: "/Users/demo/Library/Application Support/com.apple.container/volumes/\(name)/volume.img",
+            createdAt: Date(), labels: [:], isAnonymous: false, sizeBytes: 3_100_000, usedBy: []
+        ))
+    }
+
+    func deleteVolume(name: String) throws {
+        guard let volume = listVolumes().first(where: { $0.name == name }) else {
+            throw ContainerRuntimeError.notFound(id: name)
+        }
+        guard !volume.isInUse else {
+            throw ContainerRuntimeError.requestFailed(
+                message: "volume '\(name)' is currently in use and cannot be accessed by another container, or deleted"
+            )
+        }
+        volumes.removeAll { $0.name == name }
     }
 }
 
@@ -491,27 +518,51 @@ final class MockContainerRuntime: ContainerRuntime {
         await store.delete(id: id)
     }
 
-    /// Stopped containers with canned disk sizes, or untagged images unused by any
-    /// container with their listed size.
+    /// Stopped containers with canned disk sizes, unused volumes, and untagged images
+    /// unused by any container with their listed size.
     func prunePreview(_ kind: PruneKind) async throws -> PrunePreview {
         try await Task.sleep(for: .milliseconds(400))
+        let containers = await store.list()
+        let stopped = containers.filter { $0.state != .running }
+        let containerCandidates = stopped.map {
+            PruneCandidate(
+                id: $0.id, category: .containers, name: $0.name, detail: $0.image,
+                sizeBytes: Self.fakeDiskSizes[$0.id] ?? 268_435_456
+            )
+        }
+        func volumeCandidates(deleting ids: Set<String>) async -> [PruneCandidate] {
+            await store.listVolumes().compactMap { volume in
+                let users = Set(volume.usedBy)
+                guard users.isSubset(of: ids) else { return nil }
+                let names = containers.filter { users.contains($0.id) }.map(\.name).sorted()
+                let detail = names.isEmpty
+                    ? (volume.isAnonymous ? "Anonymous" : nil)
+                    : "Used by \(names.joined(separator: ", "))"
+                return PruneCandidate(
+                    id: volume.name, category: .volumes, name: volume.name,
+                    detail: detail, sizeBytes: volume.sizeBytes, requires: users
+                )
+            }
+        }
+        let containerRefs = Set(containers.compactMap(\.imageReference))
+        let imageCandidates = await store.listImages()
+            .filter { $0.tag == nil && !containerRefs.contains($0.reference) }
+            .map {
+                PruneCandidate(
+                    id: $0.reference, category: .images, name: $0.displayName,
+                    detail: $0.digestShort, sizeBytes: $0.sizeBytes
+                )
+            }
         switch kind {
         case .stoppedContainers:
-            let stopped = await store.list().filter { $0.state != .running }
-            return PrunePreview(kind: kind, candidates: stopped.map {
-                PruneCandidate(
-                    id: $0.id, name: $0.name, detail: $0.image,
-                    sizeBytes: Self.fakeDiskSizes[$0.id] ?? 268_435_456
-                )
-            })
+            return PrunePreview(kind: kind, candidates: containerCandidates)
+        case .unusedVolumes:
+            return PrunePreview(kind: kind, candidates: await volumeCandidates(deleting: []))
         case .danglingImages:
-            let containerRefs = Set(await store.list().compactMap(\.imageReference))
-            let dangling = await store.listImages().filter {
-                $0.tag == nil && !containerRefs.contains($0.reference)
-            }
-            return PrunePreview(kind: kind, candidates: dangling.map {
-                PruneCandidate(id: $0.reference, name: $0.displayName, detail: $0.digestShort, sizeBytes: $0.sizeBytes)
-            })
+            return PrunePreview(kind: kind, candidates: imageCandidates)
+        case .everything:
+            let volumes = await volumeCandidates(deleting: Set(stopped.map(\.id)))
+            return PrunePreview(kind: kind, candidates: containerCandidates + volumes + imageCandidates)
         }
     }
 
@@ -594,14 +645,53 @@ final class MockContainerRuntime: ContainerRuntime {
         await store.deleteImage(reference: reference)
     }
 
-    /// Removes only images not referenced by any container and returns a plausible
-    /// "Reclaimed … in disk space" summary string.
-    func pruneImages() async throws -> String {
+    /// Removes only untagged images not referenced by any container and returns the
+    /// bytes reclaimed.
+    func pruneImages() async throws -> Int64 {
         try await Task.sleep(for: .milliseconds(200))
         let containers = await store.list()
         let containerRefs = Set(containers.compactMap { $0.imageReference })
         return await store.pruneImages(containerRefs: containerRefs)
     }
+
+    // MARK: - Volume management
+
+    func listVolumes() async throws -> [VolumeSummary] {
+        try await Task.sleep(for: .milliseconds(200))
+        return await store.listVolumes()
+    }
+
+    func createVolume(name: String) async throws {
+        try await Task.sleep(for: .milliseconds(200))
+        try await store.createVolume(name: name)
+    }
+
+    func deleteVolume(name: String) async throws {
+        try await Task.sleep(for: .milliseconds(200))
+        try await store.deleteVolume(name: name)
+    }
+
+    /// Demo volumes: two used by running containers, one only by the stopped worker,
+    /// one named and one anonymous volume nothing mounts.
+    fileprivate static let seedVolumes: [VolumeSummary] = {
+        let now = Date()
+        func volume(_ name: String, days: Int, size: Int64, usedBy: [String], anonymous: Bool = false) -> VolumeSummary {
+            VolumeSummary(
+                name: name, driver: "local", format: "ext4",
+                source: "/Users/demo/Library/Application Support/com.apple.container/volumes/\(name)/volume.img",
+                createdAt: Calendar.current.date(byAdding: .day, value: -days, to: now),
+                labels: anonymous ? ["com.apple.container.resource.anonymous": ""] : [:],
+                isAnonymous: anonymous, sizeBytes: size, usedBy: usedBy
+            )
+        }
+        return [
+            volume("pgdata", days: 12, size: 845_000_000, usedBy: ["b2c3d4e5f6a1"]),
+            volume("redis-data", days: 12, size: 42_600_000, usedBy: ["c3d4e5f6a1b2"]),
+            volume("worker-cache", days: 5, size: 618_000_000, usedBy: ["d4e5f6a1b2c3"]),
+            volume("uploads-backup", days: 30, size: 2_240_000_000, usedBy: []),
+            volume("7c1f0e5a-93b2-4d6e-a8f1-2b9c4e7d0a13", days: 3, size: 96_000_000, usedBy: [], anonymous: true),
+        ]
+    }()
 }
 
 extension ContainerSystemSettings {

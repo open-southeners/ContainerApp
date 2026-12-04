@@ -33,12 +33,53 @@ struct SettingsView: View {
 
             ContainerSystemSettingsSections()
 
+            DiskSpaceSection()
+
             DockerCompatSection()
 
             LicensesSection()
         }
         .formStyle(.grouped)
         .navigationTitle("Settings")
+    }
+}
+
+// MARK: - Disk space section
+
+/// "Prune everything": one sheet that lists stopped containers, unused volumes and
+/// dangling images together, with the space each frees, and deletes the ones left checked.
+private struct DiskSpaceSection: View {
+    @Environment(ContainersViewModel.self) private var model
+    @State private var isPruning = false
+
+    var body: some View {
+        Section {
+            HStack {
+                Text("Free up disk space")
+                Spacer()
+                Button("Prune Everything…") { isPruning = true }
+                    .disabled(model.systemStatus != .running)
+            }
+            if let summary = model.pruneSummary {
+                Label {
+                    Text(summary)
+                } icon: {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                }
+                .font(.footnote)
+            }
+        } header: {
+            Text("Disk space")
+        } footer: {
+            Text(model.systemStatus == .running
+                 ? "Deletes stopped containers, volumes no remaining container uses and untagged images, after showing what each one frees."
+                 : "Start the container system to prune.")
+                .foregroundStyle(.secondary)
+        }
+        .sheet(isPresented: $isPruning) {
+            PruneSheet(kind: .everything)
+        }
     }
 }
 

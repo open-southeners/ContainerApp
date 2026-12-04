@@ -84,7 +84,8 @@ final class ContainerAPIRuntime: ContainerRuntime {
         var current: (any Error)? = error
         while let next = current {
             guard let containerError = next as? ContainerizationError else {
-                messages.append(String(describing: next))
+                if case VolumeError.volumeNotFound = next { isNotFound = true }
+                messages.append((next as? LocalizedError)?.errorDescription ?? String(describing: next))
                 break
             }
             if containerError.isCode(.interrupted)
@@ -158,12 +159,6 @@ final class ContainerAPIRuntime: ContainerRuntime {
     private static func hasTag(_ reference: String) -> Bool {
         guard let tag = try? ContainerizationOCI.Reference.parse(reference).tag else { return false }
         return !tag.isEmpty
-    }
-
-    private static func reclaimedSummary(_ bytes: UInt64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        return "Reclaimed \(formatter.string(fromByteCount: Int64(clamping: bytes))) in disk space"
     }
 
     // MARK: - ContainerRuntime
@@ -286,34 +281,66 @@ final class ContainerAPIRuntime: ContainerRuntime {
         }
     }
 
-    /// Stopped containers with the space their folder in the app root takes, or
-    /// dangling images with their compressed size (the unpacked snapshots aren't
-    /// counted, so the image total is a lower bound).
+    /// What a prune of `kind` would delete: stopped containers with the space their
+    /// folder in the app root takes, volumes with their disk use, dangling images with
+    /// their compressed size (the unpacked snapshots aren't counted, so the image total
+    /// is a lower bound).
     func prunePreview(_ kind: PruneKind) async throws -> PrunePreview {
         try await request {
             switch kind {
             case .stoppedContainers:
-                let health = try await ClientHealthCheck.ping(timeout: .seconds(10))
-                let root = health.appRoot.appending(path: "containers", directoryHint: .isDirectory)
-                let containers = try await containerSnapshots(status: .stopped)
-                    .map { ManagedContainer($0).toContainerSummary() }
-                let sizes = await Self.allocatedSizes(of: containers.map(\.id), in: root)
-                return PrunePreview(kind: kind, candidates: containers.map {
-                    PruneCandidate(id: $0.id, name: $0.name, detail: $0.image, sizeBytes: sizes[$0.id])
-                })
+                return PrunePreview(kind: kind, candidates: try await stoppedContainerCandidates())
+            case .unusedVolumes:
+                return PrunePreview(kind: kind, candidates: try await volumeCandidates(deleting: []))
             case .danglingImages:
-                let config = try await systemConfig()
-                var candidates: [PruneCandidate] = []
-                for image in try await userImages(config) where !Self.hasTag(image.reference) {
-                    let summary = try await image.toImageResource(containerSystemConfig: config).toImageSummary()
-                    candidates.append(PruneCandidate(
-                        id: summary.reference, name: summary.displayName,
-                        detail: summary.digestShort, sizeBytes: summary.sizeBytes
-                    ))
-                }
-                return PrunePreview(kind: kind, candidates: candidates)
+                return PrunePreview(kind: kind, candidates: try await danglingImageCandidates())
+            case .everything:
+                let containers = try await stoppedContainerCandidates()
+                let volumes = try await volumeCandidates(deleting: Set(containers.map(\.id)))
+                let images = try await danglingImageCandidates()
+                return PrunePreview(kind: kind, candidates: containers + volumes + images)
             }
         }
+    }
+
+    private func stoppedContainerCandidates() async throws -> [PruneCandidate] {
+        let health = try await ClientHealthCheck.ping(timeout: .seconds(10))
+        let root = health.appRoot.appending(path: "containers", directoryHint: .isDirectory)
+        let containers = try await containerSnapshots(status: .stopped)
+            .map { ManagedContainer($0).toContainerSummary() }
+        let sizes = await Self.allocatedSizes(of: containers.map(\.id), in: root)
+        return containers.map {
+            PruneCandidate(id: $0.id, category: .containers, name: $0.name, detail: $0.image, sizeBytes: sizes[$0.id])
+        }
+    }
+
+    /// Volumes no container mounts, plus those only the `deleting` containers mount
+    /// (which then require them to be deleted first).
+    private func volumeCandidates(deleting containerIDs: Set<String>) async throws -> [PruneCandidate] {
+        try await volumeSummaries().compactMap { volume in
+            let users = Set(volume.usedBy)
+            guard users.isSubset(of: containerIDs) else { return nil }
+            let detail = users.isEmpty
+                ? (volume.isAnonymous ? "Anonymous" : nil)
+                : "Used by \(volume.usedBy.sorted().joined(separator: ", "))"
+            return PruneCandidate(
+                id: volume.name, category: .volumes, name: volume.name,
+                detail: detail, sizeBytes: volume.sizeBytes, requires: users
+            )
+        }
+    }
+
+    private func danglingImageCandidates() async throws -> [PruneCandidate] {
+        let config = try await systemConfig()
+        var candidates: [PruneCandidate] = []
+        for image in try await userImages(config) where !Self.hasTag(image.reference) {
+            let summary = try await image.toImageResource(containerSystemConfig: config).toImageSummary()
+            candidates.append(PruneCandidate(
+                id: summary.reference, category: .images, name: summary.displayName,
+                detail: summary.digestShort, sizeBytes: summary.sizeBytes
+            ))
+        }
+        return candidates
     }
 
     /// Allocated bytes of each container's folder (sparse disk images count only
@@ -492,15 +519,69 @@ final class ContainerAPIRuntime: ContainerRuntime {
     }
 
     /// Removes dangling (untagged) images and unreferenced blobs, like
-    /// `container image prune`, and returns its summary line.
-    func pruneImages() async throws -> String {
+    /// `container image prune`, and returns the bytes reclaimed.
+    func pruneImages() async throws -> Int64 {
         try await request {
             let config = try await systemConfig()
             for image in try await userImages(config) where !Self.hasTag(image.reference) {
                 try? await ClientImage.delete(reference: image.reference, garbageCollect: false)
             }
             let (_, reclaimed) = try await ClientImage.cleanUpOrphanedBlobs()
-            return Self.reclaimedSummary(reclaimed)
+            return Int64(clamping: reclaimed)
+        }
+    }
+
+    // MARK: - Volume management
+
+    func listVolumes() async throws -> [VolumeSummary] {
+        try await request { try await volumeSummaries() }
+    }
+
+    /// Every volume with its disk use and the containers that mount it.  Mounts are
+    /// read from every container, including the hidden machine and cluster ones, so
+    /// a volume they use never reads as unused.
+    private func volumeSummaries() async throws -> [VolumeSummary] {
+        async let volumes = ClientVolume.list()
+        async let containers = client.list()
+        var usedBy: [String: [String]] = [:]
+        for container in try await containers {
+            for mount in container.configuration.mounts where mount.isVolume {
+                if let name = mount.volumeName { usedBy[name, default: []].append(container.id) }
+            }
+        }
+        let configurations = try await volumes
+        let sizes = await withTaskGroup(of: (String, Int64?).self) { group in
+            for volume in configurations {
+                group.addTask {
+                    // Older apiservers may not know the route: leave the size unmeasured.
+                    (volume.name, (try? await ClientVolume.volumeDiskUsage(name: volume.name)).map { Int64(clamping: $0) })
+                }
+            }
+            var sizes: [String: Int64] = [:]
+            for await (name, size) in group {
+                if let size { sizes[name] = size }
+            }
+            return sizes
+        }
+        return configurations.map {
+            $0.toVolumeSummary(sizeBytes: sizes[$0.name], usedBy: usedBy[$0.name] ?? [])
+        }
+    }
+
+    func createVolume(name: String) async throws {
+        try await request {
+            guard VolumeStorage.isValidVolumeName(name) else {
+                throw ContainerRuntimeError.requestFailed(
+                    message: "\"\(name)\" isn't a valid volume name: use letters, digits, '.', '_' and '-', starting with a letter or digit."
+                )
+            }
+            _ = try await ClientVolume.create(name: name)
+        }
+    }
+
+    func deleteVolume(name: String) async throws {
+        try await request(id: name) {
+            try await ClientVolume.delete(name: name)
         }
     }
 }

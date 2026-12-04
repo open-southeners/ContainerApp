@@ -387,3 +387,24 @@ extension ContainerSystemConfig {
         )
     }
 }
+
+// MARK: - VolumeConfiguration → VolumeSummary
+
+extension VolumeConfiguration {
+    /// The volume as the Volumes page shows it; disk use and users come from the
+    /// runtime, which measures and cross-references them.
+    func toVolumeSummary(sizeBytes: Int64?, usedBy: [String]) -> VolumeSummary {
+        VolumeSummary(
+            name: name,
+            driver: driver,
+            format: format,
+            source: source,
+            // Volumes from before 1.0.0 may carry no date, which decodes as the epoch.
+            createdAt: creationDate.timeIntervalSince1970 > 0 ? creationDate : nil,
+            labels: labels,
+            isAnonymous: isAnonymous,
+            sizeBytes: sizeBytes,
+            usedBy: usedBy.sorted()
+        )
+    }
+}

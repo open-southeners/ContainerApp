@@ -24,6 +24,12 @@ struct ContainerContentView: View {
             }
             .searchable(text: $model.imageSearchText, placement: .toolbar, prompt: "Search Images")
             .searchFocused($isSearchFocused)
+        case .volumes:
+            SystemStatusGate {
+                VolumesView()
+            }
+            .searchable(text: $model.volumeSearchText, placement: .toolbar, prompt: "Search Volumes")
+            .searchFocused($isSearchFocused)
         case .compose:
             SystemStatusGate {
                 ComposeProjectsView()

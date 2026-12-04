@@ -237,5 +237,8 @@ final class TrackedMockRuntime: ContainerRuntime, @unchecked Sendable {
         throw ContainerRuntimeError.notFound(id: reference)
     }
     func deleteImage(reference: String) async throws {}
-    func pruneImages() async throws -> String { "Reclaimed Zero KB in disk space" }
+    func pruneImages() async throws -> Int64 { 0 }
+    func listVolumes() async throws -> [VolumeSummary] { [] }
+    func createVolume(name: String) async throws {}
+    func deleteVolume(name: String) async throws {}
 }

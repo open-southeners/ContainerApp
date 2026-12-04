@@ -7,9 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Volumes** page: every volume with its size on disk, the containers that mount it and when it was created. Create a volume with **New Volume**, delete one nothing uses, show its disk image in Finder, jump to the containers that use it, and **Prune Volumes** to remove the ones no container mounts.
+- **Prune Everything** in Settings → Disk space: one sheet lists stopped containers, unused volumes and dangling images with the space each frees, including volumes that only the stopped containers being deleted use. Uncheck a group to keep it.
+
 ### Changed
 
-- **Prune shows the space you'll get back** before you confirm: the sheet lists every stopped container with the disk space it takes and every dangling image with its size, plus the total. Only the containers listed are deleted, and afterwards a banner says how much space was freed.
+- **Prune shows the space you'll get back** before you confirm: the sheet lists every stopped container with the disk space it takes and every dangling image with its size, plus the total. Only the containers listed are deleted, and afterwards a banner says what was deleted and how much space was freed.
 
 ## [1.5.1] - 2026-12-03
 

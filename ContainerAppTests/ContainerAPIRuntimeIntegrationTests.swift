@@ -186,6 +186,33 @@ struct ContainerAPIRuntimeIntegrationTests {
         }
     }
 
+    // MARK: - Test: Volume lifecycle
+
+    /// Creates, lists, previews and deletes a scratch volume of its own. Only that
+    /// volume is ever deleted; the unused-volume preview is read-only.
+    @Test("Volume lifecycle: create, list, prune preview, delete", .timeLimit(.minutes(1)))
+    func volumeLifecycle() async throws {
+        let name = uniqueContainerName(suffix: "volume")
+        try? await runtime.deleteVolume(name: name)
+
+        try await runtime.createVolume(name: name)
+        let volume = try #require(try await runtime.listVolumes().first(where: { $0.name == name }),
+                                  "Volume '\(name)' should be listed after create")
+        #expect(!volume.isInUse)
+        #expect(volume.format == "ext4")
+
+        let preview = try await runtime.prunePreview(.unusedVolumes)
+        #expect(preview.candidates.contains { $0.id == name && $0.category == .volumes },
+                "An unused volume should be a prune candidate")
+
+        try await runtime.deleteVolume(name: name)
+        #expect(!(try await runtime.listVolumes()).contains { $0.name == name })
+
+        await #expect(throws: ContainerRuntimeError.self) {
+            try await runtime.deleteVolume(name: name)
+        }
+    }
+
     // MARK: - Test: Missing container
 
     @Test("Operations on an unknown container throw notFound", .timeLimit(.minutes(1)))

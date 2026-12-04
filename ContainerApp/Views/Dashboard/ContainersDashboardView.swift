@@ -7,16 +7,27 @@ struct ContainersDashboardView: View {
     /// The prune whose confirmation sheet is showing.
     @State private var pruneKind: PruneKind?
 
-    /// `true` when the sidebar is showing the Images section.
-    private var isImagesSection: Bool {
-        model.sidebarSelection == .images
+    /// Whether the New Volume sheet is showing.
+    @State private var isCreatingVolume = false
+
+    /// What the toolbar's Prune button prunes in the current section; `nil` hides it.
+    /// Compose has no prune of its own (projects are removed inside
+    /// `ComposeProjectsView`); Settings has its own "Prune everything".
+    private var sectionPruneKind: PruneKind? {
+        switch model.sidebarSelection {
+        case .images: .danglingImages
+        case .volumes: .unusedVolumes
+        case .compose, .settings: nil
+        case .all, .running, .stopped, .none: .stoppedContainers
+        }
     }
 
-    /// `true` when the sidebar is showing the Compose section.
-    /// The Prune toolbar button is hidden for Compose — there is no compose-level
-    /// prune operation; removal is handled per-project inside `ComposeProjectsView`.
-    private var isComposeSection: Bool {
-        model.sidebarSelection == .compose
+    private var pruneButtonTitle: String {
+        switch sectionPruneKind {
+        case .danglingImages: "Prune Images"
+        case .unusedVolumes: "Prune Volumes"
+        default: "Prune"
+        }
     }
 
     var body: some View {
@@ -62,24 +73,29 @@ struct ContainersDashboardView: View {
                 }
                 .disabled(true)
 
-                // The Prune button and its sheet adapt to the active section:
-                // Images section → prune dangling images; all other sections → prune stopped containers.
-                // Hidden for the Compose section — no compose-level prune operation exists;
-                // project removal is handled inside ComposeProjectsView.
-                if !isComposeSection {
+                if model.sidebarSelection == .volumes {
                     Button {
-                        pruneKind = isImagesSection ? .danglingImages : .stoppedContainers
+                        isCreatingVolume = true
                     } label: {
-                        Label(
-                            isImagesSection ? "Prune Images" : "Prune",
-                            systemImage: "trash.slash"
-                        )
+                        Label("New Volume", systemImage: "plus")
+                    }
+                    .disabled(model.systemStatus != .running)
+                }
+
+                if let kind = sectionPruneKind {
+                    Button {
+                        pruneKind = kind
+                    } label: {
+                        Label(pruneButtonTitle, systemImage: "trash.slash")
                     }
                 }
             }
         }
         .sheet(item: $pruneKind) { kind in
             PruneSheet(kind: kind)
+        }
+        .sheet(isPresented: $isCreatingVolume) {
+            NewVolumeSheet()
         }
         .task {
             // Initial full refresh (shows isLoading indicator)

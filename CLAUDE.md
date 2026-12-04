@@ -139,14 +139,20 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   `updateSystemSettings(_:)` edits the file line by line with `TOMLPatcher` (one `key = value` per
   `[table]`, everything else kept), then loads the result with `ConfigurationLoader` and refuses to
   save unless every edit reads back. Sliders are capped at the host's cores and memory.
-- **Prune** — `prunePreview(_:)` lists what a prune would delete with sizes: stopped
-  containers measured as the allocated size of `<appRoot>/containers/<id>` (the library's
-  `FileManager.allocatedSize`, so sparse `rootfs.ext4` counts only what it holds), dangling
+- **Prune** — `prunePreview(_:)` lists what a prune would delete with sizes, as
+  `PruneCandidate`s tagged with a `PruneCategory`: stopped containers measured as the allocated
+  size of `<appRoot>/containers/<id>` (the library's `FileManager.allocatedSize`, so sparse
+  `rootfs.ext4` counts only what it holds), volumes with `ClientVolume.volumeDiskUsage`, dangling
   images with their compressed size (a lower bound; their unpacked snapshots are freed by
-  `cleanUpOrphanedBlobs` too). `PruneSheet` shows it; confirming deletes exactly the
-  previewed containers one by one via `delete(id:)` (there is no `pruneContainers` any more)
-  and images through `pruneImages()`. The result goes in `pruneSummary`, shown by
-  `PruneSummaryBanner` on both pages.
+  `cleanUpOrphanedBlobs` too). `.everything` (Settings → Disk space) combines all three, and its
+  volumes include those mounted only by the stopped containers being deleted (`requires` names
+  them; `including(_:)` drops such a volume when containers are unchecked). `PruneSheet` shows
+  it; confirming deletes containers one by one via `delete(id:)`, then volumes via
+  `deleteVolume(name:)`, then images through `pruneImages()` (returns bytes reclaimed). The
+  `PruneResult` summary goes in `pruneSummary`, shown by `PruneSummaryBanner`.
+- **Volumes** — `listVolumes()` maps `ClientVolume.list()` and fills `usedBy` from the mounts
+  of **every** container, plugin ones included, so a volume a machine uses never reads as
+  unused. The apiserver refuses to delete a volume in use; the UI disables Delete for them.
 - **About window** (`Views/About/AboutView.swift`) replaces the standard About panel via
   `CommandGroup(replacing: .appInfo)`. `componentVersions()` never throws: services from the
   health ping, CLI from `container --version` (the discovered binary, which may differ from the
