@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// Settings pane shown when the user selects "Settings" in the sidebar.
+/// The Settings window (Container → Settings…, ⌘,).
 ///
 /// Provides text fields (and Browse… buttons) for overriding the paths to the
 /// `container` and `container-compose` CLI binaries, and shows the container
@@ -40,7 +40,7 @@ struct SettingsView: View {
             LicensesSection()
         }
         .formStyle(.grouped)
-        .navigationTitle("Settings")
+        .frame(minWidth: 560, idealWidth: 620, minHeight: 480, idealHeight: 720)
     }
 }
 

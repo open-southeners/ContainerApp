@@ -37,17 +37,20 @@ brew install --cask open-southeners/tap/container-app
 - Start or stop the container system, open the dashboard or Settings, quit
 
 ### Dashboard
-- Containers list (All / Running / Stopped) with live CPU and memory, and a search field (⌘F) for each page
+- Sidebar grouped into Containers (All / Running / Stopped), Resources (Images, Volumes) and Projects (Compose), with counts and the container system's status
+- Containers list with live CPU and memory, and a search field (⌘F) for each page
 - Per-container panel with **Overview**, **Environment**, **Logs** and **Stats** tabs, plus **Shell**, **Stop**, **Kill** and **Delete**
 - Clickable details on the Overview: ports open in the browser, bind mounts in Finder, the image in Images; the ID and addresses copy
 - Stats for the last minute: CPU, memory, network and disk I/O
 - **Images**: size, whether each image is in use, inspect, delete and prune
+- **Volumes**: size, the containers using each one, create, delete and prune
 - **Compose**: register compose files, then **Up**, **Build** and stop whole projects or single services (needs `container-compose`)
 
-### Settings
+### Settings (⌘,)
 - Container system defaults from `config.toml`: CPUs and memory for containers, the builder and `container machine`, Rosetta, DNS and network; saved changes offer a restart so they apply
 - Optional `docker` / `docker compose` shell functions that forward to the container CLIs
 - Custom paths for the `container` and `container-compose` binaries
+- **Prune Everything**: stopped containers, unused volumes and dangling images in one sheet, with the space each frees
 - **About Container** shows the version of every part of the container system, with **Copy Versions** for bug reports
 
 ## Building

@@ -12,12 +12,12 @@ struct ContainersDashboardView: View {
 
     /// What the toolbar's Prune button prunes in the current section; `nil` hides it.
     /// Compose has no prune of its own (projects are removed inside
-    /// `ComposeProjectsView`); Settings has its own "Prune everything".
+    /// `ComposeProjectsView`); Settings has its own "Prune Everything".
     private var sectionPruneKind: PruneKind? {
         switch model.sidebarSelection {
         case .images: .danglingImages
         case .volumes: .unusedVolumes
-        case .compose, .settings: nil
+        case .compose: nil
         case .all, .running, .stopped, .none: .stoppedContainers
         }
     }
@@ -47,20 +47,6 @@ struct ContainersDashboardView: View {
                 }
                 .disabled(model.isLoading)
                 .keyboardShortcut("r", modifiers: .command)
-
-                Button {
-                    Task { await model.startSystem() }
-                } label: {
-                    Label("Start System", systemImage: "play.fill")
-                }
-                .disabled(model.systemStatus == .running)
-
-                Button {
-                    Task { await model.stopSystem() }
-                } label: {
-                    Label("Stop System", systemImage: "stop.fill")
-                }
-                .disabled(model.systemStatus != .running)
             }
 
             // Primary / trailing actions

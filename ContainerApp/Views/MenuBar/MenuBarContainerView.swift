@@ -6,6 +6,7 @@ import SwiftUI
 struct MenuBarContainerView: View {
     @Environment(ContainersViewModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     @State private var showsStopped = false
 
@@ -181,8 +182,8 @@ struct MenuBarContainerView: View {
             }
             Spacer()
             dockButton("Settings", systemImage: "gearshape") {
-                model.sidebarSelection = .settings
-                openDashboard()
+                NSApp.activate(ignoringOtherApps: true)
+                openSettings()
             }
             Spacer()
             dockButton("Quit Container", systemImage: "power", tint: .red) {

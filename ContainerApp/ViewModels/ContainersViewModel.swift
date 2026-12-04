@@ -10,29 +10,49 @@ enum SidebarSection: String, CaseIterable, Hashable {
     case images
     case volumes
     case compose
-    case settings
 
     var displayName: String {
         switch self {
-        case .all:      return "All"
+        case .all:      return "All Containers"
         case .running:  return "Running"
         case .stopped:  return "Stopped"
         case .images:   return "Images"
         case .volumes:  return "Volumes"
         case .compose:  return "Compose"
-        case .settings: return "Settings"
         }
     }
 
     var systemImage: String {
         switch self {
-        case .all:      return "square.grid.2x2"
+        case .all:      return "shippingbox"
         case .running:  return "play.circle"
         case .stopped:  return "stop.circle"
-        case .images:   return "externaldrive"
+        case .images:   return "square.3.layers.3d"
         case .volumes:  return "cylinder"
-        case .compose:  return "square.stack.3d.up"
-        case .settings: return "gear"
+        case .compose:  return "doc.text"
+        }
+    }
+}
+
+/// The sidebar's headed groups, in order.
+enum SidebarGroup: String, CaseIterable, Hashable {
+    case containers
+    case resources
+    case projects
+
+    var title: String {
+        switch self {
+        case .containers: "Containers"
+        case .resources: "Resources"
+        case .projects: "Projects"
+        }
+    }
+
+    var sections: [SidebarSection] {
+        switch self {
+        case .containers: [.all, .running, .stopped]
+        case .resources: [.images, .volumes]
+        case .projects: [.compose]
         }
     }
 }
@@ -266,7 +286,7 @@ final class ContainersViewModel {
             filtered = containers.filter { $0.state == .running }
         case .stopped:
             filtered = containers.filter { $0.state != .running }
-        case .images, .volumes, .compose, .settings:
+        case .images, .volumes, .compose:
             return []
         }
         let searched = filtered.filter { Self.matchesSearch(containerSearchText, $0.name, $0.image) }
@@ -686,6 +706,18 @@ final class ContainersViewModel {
     var sortedImages: [ImageSummary] {
         let searched = images.filter { Self.matchesSearch(imageSearchText, $0.displayName, $0.reference) }
         return imageSortOrder.isEmpty ? searched : searched.sorted(using: imageSortOrder)
+    }
+
+    /// How many items a sidebar section lists, for its badge (searches aside).
+    func count(of section: SidebarSection) -> Int {
+        switch section {
+        case .all: containers.count
+        case .running: containers.filter { $0.state == .running }.count
+        case .stopped: containers.filter { $0.state != .running }.count
+        case .images: images.count
+        case .volumes: volumes.count
+        case .compose: composeProjects.count
+        }
     }
 
     /// The volumes matching the search, in the order chosen by clicking the headers.

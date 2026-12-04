@@ -36,8 +36,6 @@ struct ContainerContentView: View {
             }
             .searchable(text: $model.composeSearchText, placement: .toolbar, prompt: "Search Projects")
             .searchFocused($isSearchFocused)
-        case .settings:
-            SettingsView()
         default:
             SystemStatusGate {
                 containerListContent(model: model)

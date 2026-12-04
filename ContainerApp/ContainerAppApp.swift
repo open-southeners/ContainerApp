@@ -60,6 +60,12 @@ struct ContainerAppApp: App {
             }
         }
 
+        Settings {
+            SettingsView()
+                .environment(model)
+        }
+        .windowResizability(.contentMinSize)
+
         Window("About Container", id: AboutView.windowID) {
             AboutView()
                 .environment(model)

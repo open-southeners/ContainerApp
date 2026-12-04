@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Refined sidebar**: pages are grouped under Containers, Resources and Projects, each with a count, and the container system's status sits at the bottom with a button to start or stop it (replacing the toolbar's Start and Stop buttons).
+- **Settings has its own window**, opened with Container → Settings… (⌘,), from the menu bar, or from the Compose page's Open Settings, instead of being a page in the dashboard.
 - **Prune shows the space you'll get back** before you confirm: the sheet lists every stopped container with the disk space it takes and every dangling image with its size, plus the total. Only the containers listed are deleted, and afterwards a banner says what was deleted and how much space was freed.
 
 ## [1.5.1] - 2026-12-03

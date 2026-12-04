@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 /// before this view appears.  Mirrors the structure of `ImagesView`.
 struct ComposeProjectsView: View {
     @Environment(ContainersViewModel.self) private var model
+    @Environment(\.openSettings) private var openSettings
 
     /// The project currently pending a remove confirmation.
     @State private var projectToRemove: ComposeProject?
@@ -61,7 +62,7 @@ struct ComposeProjectsView: View {
                     HStack(spacing: 12) {
                         // Settings deep-link hint.
                         Button("Open Settings") {
-                            model.sidebarSelection = .settings
+                            openSettings()
                         }
                         .buttonStyle(.bordered)
 
