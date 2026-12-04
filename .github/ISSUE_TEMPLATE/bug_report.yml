@@ -1,0 +1,73 @@
+name: Bug report
+description: Something in Container doesn't work or behaves unexpectedly.
+type: Bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please check the [open issues](https://github.com/open-southeners/ContainerApp/issues) first in case it's already known.
+        Security problems don't go here: report them privately, as [SECURITY.md](https://github.com/open-southeners/ContainerApp/blob/main/SECURITY.md) says.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected to happen instead.
+      placeholder: Clicking Stop on a running container shows "Request failed" and the container keeps running.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest set of steps that shows the problem. Include the `container` command that created the container, or the compose file, if it matters.
+      placeholder: |
+        1. Run `container run -d --name web nginx`
+        2. Open the dashboard and select web
+        3. Click Stop
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where in the app
+      options:
+        - Containers (list, details, logs, stats, shell)
+        - Images
+        - Volumes or networks
+        - Compose
+        - Menu bar
+        - Settings (system, storage, DNS, Docker aliases)
+        - Installing or starting the app
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: Container app version
+      description: From Container → About Container. **Copy Versions** there copies every version below at once; you can paste that into the field below instead.
+      placeholder: "1.5.1"
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Container system and macOS versions
+      description: Paste **Copy Versions** from About Container, plus your macOS version (Apple menu → About This Mac).
+      placeholder: |
+        Container services 1.7.1, CLI 1.7.1, …
+        macOS 26.2
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error messages or logs
+      description: The error banner's text, or the output of the `container` command that fails the same way. Remove container names, paths or addresses you don't want to share.
+      render: text
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Drag images here if they help show the problem.

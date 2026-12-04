@@ -151,11 +151,7 @@ project.yml                      # XcodeGen spec — edit this, not the .xcodepr
 
 ## Contributing
 
-1. Edit `project.yml` for build-setting changes or new targets; run `xcodegen generate` afterwards.
-2. New source files under `ContainerApp/` are picked up automatically by the target glob.
-3. When bumping the `apple/container` pin in `project.yml`, rerun the integration tests against the oldest supported runtime, re-capture fixture output if its JSON changed, and update `Fixtures/README.md`.
-4. Package versions are pinned in `Package.resolved` (copied into the project by `xcodegen generate`). After adding, removing or updating a Swift package, run `scripts/update-packages.sh` and commit `Package.resolved` together with the regenerated `ContainerApp/Resources/ThirdPartyNotices.txt`.
-5. Known issues and planned work are tracked in [GitHub issues](https://github.com/open-southeners/ContainerApp/issues).
+Bug reports, feature requests and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, the issue forms and labels, and the pull request checklist; questions go to [Discussions](https://github.com/open-southeners/ContainerApp/discussions). Report security vulnerabilities privately, as [SECURITY.md](SECURITY.md) says.
 
 ## License
 

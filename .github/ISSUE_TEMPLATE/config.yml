@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/open-southeners/ContainerApp/discussions
+    about: Ask how to do something, or talk an idea through before requesting it.
+  - name: Report a security vulnerability
+    url: https://github.com/open-southeners/ContainerApp/security/advisories/new
+    about: Report it privately to the maintainers, not in a public issue.
+  - name: Problems with Apple's container runtime
+    url: https://github.com/apple/container/issues
+    about: Bugs in the `container` CLI or runtime itself, which also happen without the app.

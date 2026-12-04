@@ -1,0 +1,19 @@
+# Changes to these paths need a review from the maintainer before they can be
+# merged into main.
+
+# CI, releases, templates and this file
+/.github/                    @d8vjork
+
+# Project instructions and policies
+/CLAUDE.md                   @d8vjork
+/CONTRIBUTING.md             @d8vjork
+/CODE_OF_CONDUCT.md          @d8vjork
+/SECURITY.md                 @d8vjork
+/LICENSE                     @d8vjork
+
+# Build settings, entitlements, dependencies and release scripts
+/project.yml                 @d8vjork
+/Package.resolved            @d8vjork
+/ContainerApp/ContainerApp.entitlements @d8vjork
+/ContainerApp/Resources/Info.plist @d8vjork
+/scripts/                    @d8vjork

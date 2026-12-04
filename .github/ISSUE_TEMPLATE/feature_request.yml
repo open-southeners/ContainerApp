@@ -1,0 +1,50 @@
+name: Feature request
+description: Ask for something Container doesn't do yet.
+type: Feature
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea. If you'd like to talk it through first, start a [discussion](https://github.com/open-southeners/ContainerApp/discussions) instead.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you're trying to do
+      description: The task or situation, and what makes it hard today. A use case helps more than a solution.
+      placeholder: I run the same three containers every morning and have to start each one from the Terminal.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you'd like Container to do
+      description: How you picture it working in the app.
+      placeholder: A Run Container sheet that remembers the image, ports and volumes I used last time.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where in the app
+      options:
+        - Containers (list, details, logs, stats, shell)
+        - Images
+        - Volumes or networks
+        - Compose
+        - Menu bar
+        - Settings (system, storage, DNS, Docker aliases)
+        - Something new
+    validations:
+      required: true
+  - type: textarea
+    id: cli
+    attributes:
+      label: The CLI command it matches
+      description: If the `container` or `container-compose` CLI already does this, the command you'd run.
+      placeholder: container run -d --name web -p 8080:80 nginx
+      render: shell
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Anything else
+      description: Workarounds you use now, other apps that do it well, or screenshots and mockups.

@@ -293,4 +293,5 @@ backs the decoder tests — re-capture if the CLI version changes.
 
 `PLAN.md` is the phased implementation plan; `CHATGPT_HANDOFF.md` + `HANDOFF_REVIEW.md` are the
 original spec and its corrections; `plans/` holds per-phase detail; known issues and planned work are
-GitHub issues (`gh issue list`).
+GitHub issues (`gh issue list`), each with an issue type (Bug / Feature / Task) and `area:`
+labels as CONTRIBUTING.md lists, not `bug`/`enhancement` labels.
