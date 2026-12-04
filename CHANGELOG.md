@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-04
+
 ### Added
 
 - **Volumes** page: every volume with its size on disk, the containers that mount it and when it was created. Create a volume with **New Volume**, delete one nothing uses, show its disk image in Finder, jump to the containers that use it, and **Prune Volumes** to remove the ones no container mounts.
@@ -155,7 +157,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - XcodeGen `project.yml` as the sole source of truth for the Xcode project (`.xcodeproj` is gitignored).
 - App Sandbox disabled; `NSAppleEventsUsageDescription` declared for Terminal scripting.
 
-[Unreleased]: https://github.com/open-southeners/ContainerApp/compare/1.5.1...HEAD
+[Unreleased]: https://github.com/open-southeners/ContainerApp/compare/1.6.0...HEAD
+[1.6.0]: https://github.com/open-southeners/ContainerApp/compare/1.5.1...1.6.0
 [1.5.1]: https://github.com/open-southeners/ContainerApp/compare/1.5.0...1.5.1
 [1.5.0]: https://github.com/open-southeners/ContainerApp/compare/1.4.0...1.5.0
 [1.4.0]: https://github.com/open-southeners/ContainerApp/compare/1.3.0...1.4.0
