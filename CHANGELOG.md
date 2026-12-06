@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Automatic updates**: Container checks for new versions and offers to install them, with the release notes, from **Check for Updates…** in the app menu or on its own once a day. Settings → General → **Updates** turns automatic checks off and shows when it last looked. Every download is verified against the project's signing key before it's installed. Versions before this one still update through Homebrew or a manual download.
+
 ## [1.7.0] - 2026-12-06
 
 ### Added

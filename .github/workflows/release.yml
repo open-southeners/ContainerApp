@@ -51,6 +51,7 @@ jobs:
       APPLE_ID: ${{ secrets.APPLE_ID }}
       APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
 
   release:
     name: Create GitHub Release
@@ -81,7 +82,34 @@ jobs:
           body: ${{ steps.changelog.outputs.release-notes }}
           prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
           make_latest: ${{ needs.version.outputs.prerelease == 'false' }}
-          files: ContainerApp-${{ needs.version.outputs.version }}.zip
+          # appcast.xml is missing for prereleases, which have no appcast.
+          files: |
+            ContainerApp-${{ needs.version.outputs.version }}.zip
+            appcast.xml
+          fail_on_unmatched_files: false
+
+  # The tap's own updater bumps the cask's version and checksum in a pull request;
+  # it runs on a schedule, and this starts it at once. HOMEBREW_TAP_TOKEN: a
+  # fine-grained token for open-southeners/homebrew-tap with Contents read and write.
+  homebrew:
+    name: Update Homebrew cask
+    needs: release
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask the tap to update container-app
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${GH_TOKEN}" ]]; then
+            echo "::notice::HOMEBREW_TAP_TOKEN isn't set; the tap's scheduled update will pick up this release."
+            exit 0
+          fi
+          gh api repos/open-southeners/homebrew-tap/dispatches \
+            -f event_type=package-released \
+            -f 'client_payload[package]=container-app'
 
   announce:
     needs: release

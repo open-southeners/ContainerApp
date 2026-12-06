@@ -117,6 +117,14 @@ Release builds (tags) are signed with a Developer ID Application certificate und
 | `APPLE_ID` | The Apple Account of the developer team, used to notarize |
 | `APPLE_PASSWORD` | An app-specific password for that account (account.apple.com → Sign-In and Security) |
 | `APPLE_TEAM_ID` | The team ID, e.g. `6ZKL3ZKFLP` |
+| `SPARKLE_PRIVATE_KEY` | Sparkle's EdDSA private key, as `generate_keys -x <file>` exports it; signs each release's update |
+| `HOMEBREW_TAP_TOKEN` | Optional. A fine-grained token for `open-southeners/homebrew-tap` with Contents read and write; lets a release start the tap's cask update at once instead of at its next scheduled run |
+
+### Updates
+
+The app updates itself with [Sparkle](https://sparkle-project.org). Each release publishes an `appcast.xml` next to its zip, listing that version with its release notes (from CHANGELOG.md) and the zip's EdDSA signature; the app reads the latest release's copy and installs only downloads that match the public key in `SPARKLE_PUBLIC_ED_KEY` (`project.yml`). Debug builds and builds without that key don't update themselves.
+
+The key pair is made once with Sparkle's `generate_keys` (in `SourcePackages/artifacts/sparkle/Sparkle/bin/` after a build): it keeps the private key in your login keychain and prints the public key. Export the private key with `generate_keys -x <file>` into the `SPARKLE_PRIVATE_KEY` secret, then delete the file. Losing the private key means existing installs can't verify later updates, so keep the keychain item backed up.
 
 To check them without releasing, run the **Build** workflow by hand with the current version; the signed zip is kept as the run's artifact. Locally, `SKIP_NOTARIZE=1 scripts/sign-and-notarize.sh path/to/Container.app out.zip` signs with your keychain's Developer ID certificate, and `NOTARY_PROFILE=<profile>` (from `xcrun notarytool store-credentials`) notarizes too.
 

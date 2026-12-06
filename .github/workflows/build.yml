@@ -36,6 +36,8 @@ on:
         required: false
       APPLE_TEAM_ID:
         required: false
+      SPARKLE_PRIVATE_KEY:
+        required: false
     outputs:
       artifact-name:
         value: ${{ jobs.build.outputs.artifact-name }}
@@ -225,6 +227,25 @@ jobs:
           else
             ditto -c -k --keepParent "${APP_PATH}" "${ZIP_NAME}"
           fi
+
+      # The appcast Sparkle reads (SUFeedURL is the latest release's appcast.xml), with
+      # the zip's EdDSA signature. Prereleases get none: they never become "latest".
+      - name: Write appcast
+        if: inputs.version != '' && !contains(inputs.version, '-')
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${SPARKLE_PRIVATE_KEY}" ]]; then
+            echo "::error::Release builds sign their update for Sparkle, and the SPARKLE_PRIVATE_KEY secret is missing"
+            exit 1
+          fi
+          ZIP_NAME="ContainerApp-${VERSION}.zip"
+          SIGNATURE="$(printf '%s' "${SPARKLE_PRIVATE_KEY}" \
+            | build/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update --ed-key-file - -p "${ZIP_NAME}")"
+          python3 scripts/make-appcast.py "${VERSION}" "${ZIP_NAME}" "${SIGNATURE}" appcast.xml
           ARTIFACT_NAME="ContainerApp-app${VERSION:+-${VERSION}}"
           echo "zip-name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
           echo "artifact-name=${ARTIFACT_NAME}" >> "$GITHUB_OUTPUT"
@@ -242,5 +263,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.package.outputs.artifact-name }}
-          path: ${{ steps.package.outputs.zip-name }}
+          path: |
+            ${{ steps.package.outputs.zip-name }}
+            appcast.xml
           if-no-files-found: error

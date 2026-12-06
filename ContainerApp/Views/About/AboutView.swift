@@ -265,10 +265,11 @@ enum AboutInfo {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
     }
 
-    /// `1.4.0 (1)`.
+    /// `1.4.0`, or `1.4.0 (build)` when the build number differs from the version.
     static var versionText: String {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
-        return build.map { "\(version) (\($0))" } ?? version
+        guard let build, build != version else { return version }
+        return "\(version) (\(build))"
     }
 
     static var releaseNotesURL: URL {

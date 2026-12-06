@@ -37,5 +37,10 @@
 	<string>Copyright © 2026 Open Southeners</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<!-- Sparkle: the appcast the latest release publishes, and the key its downloads are signed with. -->
+	<key>SUFeedURL</key>
+	<string>https://github.com/open-southeners/ContainerApp/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>$(SPARKLE_PUBLIC_ED_KEY)</string>
 </dict>
 </plist>

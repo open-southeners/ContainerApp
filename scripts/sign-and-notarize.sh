@@ -54,7 +54,23 @@ sign() {
     "$2"
 }
 
-# Inside out: the widget extension, then the app around it.
+# Code with no entitlements of its own, or (--preserve-metadata) the ones it was built with.
+sign_nested() {
+  codesign --force --options runtime --timestamp "$@" \
+    --sign "${IDENTITY}" ${keychain_args[@]+"${keychain_args[@]}"}
+}
+
+# Inside out: Sparkle's helpers and framework, the widget extension, then the app
+# around them. Sparkle's Downloader service is sandboxed with its own entitlements.
+SPARKLE="${APP}/Contents/Frameworks/Sparkle.framework"
+if [[ -d "${SPARKLE}" ]]; then
+  echo "Signing ${SPARKLE} as \"${IDENTITY}\""
+  sign_nested "${SPARKLE}/Versions/B/XPCServices/Installer.xpc"
+  sign_nested --preserve-metadata=entitlements "${SPARKLE}/Versions/B/XPCServices/Downloader.xpc"
+  sign_nested "${SPARKLE}/Versions/B/Autoupdate"
+  sign_nested "${SPARKLE}/Versions/B/Updater.app"
+  sign_nested "${SPARKLE}"
+fi
 WIDGETS="${APP}/Contents/PlugIns/ContainerWidgets.appex"
 echo "Signing ${WIDGETS} as \"${IDENTITY}\""
 sign "${WIDGET_ENTITLEMENTS}" "${WIDGETS}"

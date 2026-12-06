@@ -58,6 +58,8 @@ private struct GeneralSettingsTab: View {
 
             DockerCompatSection()
 
+            UpdatesSection()
+
             LicensesSection()
         }
         .formStyle(.grouped)
@@ -152,6 +154,31 @@ private struct DockerCompatSection: View {
 
 /// Opens the bundled `ThirdPartyNotices.txt` (licenses and NOTICE files of the
 /// open-source packages linked into the app) in the default text viewer.
+/// Sparkle's update settings; only in builds that update themselves.
+private struct UpdatesSection: View {
+    @Environment(AppUpdater.self) private var updater
+
+    var body: some View {
+        @Bindable var updater = updater
+        if updater.isAvailable {
+            Section {
+                Toggle("Check for updates automatically", isOn: $updater.automaticallyChecksForUpdates)
+                LabeledContent {
+                    CheckForUpdatesButton(updater: updater)
+                } label: {
+                    Text("Last checked")
+                    Text(updater.lastUpdateCheckDate?.formatted(date: .abbreviated, time: .shortened) ?? "Never")
+                }
+            } header: {
+                Text("Updates")
+            } footer: {
+                Text("Updates are downloaded from the project's GitHub releases and verified before they're installed.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
 private struct LicensesSection: View {
 
     private let noticesURL = Bundle.main.url(forResource: "ThirdPartyNotices", withExtension: "txt")
@@ -322,5 +349,6 @@ private struct CLIPathOverrideSection: View {
 #Preview {
     SettingsView()
         .environment(ContainersViewModel(runtime: MockContainerRuntime()))
+        .environment(AppUpdater())
         .frame(width: 500, height: 500)
 }

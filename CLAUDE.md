@@ -72,6 +72,24 @@ Release builds are signed with Developer ID (hardened runtime), notarized and st
 ad-hoc. Anything that needs a new hardened-runtime exception must go in
 `ContainerApp/ContainerApp.entitlements` (today only Apple Events, for Open Shell). 
 
+**In-app updates (Sparkle).** `AppUpdater` wraps `SPUStandardUpdaterController`; it runs only
+in non-Debug builds with an https `SUFeedURL` and a non-empty `SUPublicEDKey` (build setting
+`SPARKLE_PUBLIC_ED_KEY`), and never while hosting tests. The feed is
+`releases/latest/download/appcast.xml`: the release build signs the zip with the
+`SPARKLE_PRIVATE_KEY` secret (`sign_update --ed-key-file - -p`, key on stdin, never on disk),
+`scripts/make-appcast.py` writes that version's appcast with its CHANGELOG section as HTML, and
+the release attaches it; prereleases get none, and a non-prerelease tag build without the secret
+fails. `CURRENT_PROJECT_VERSION` is `$(MARKETING_VERSION)` because Sparkle compares
+`CFBundleVersion`. `sign-and-notarize.sh` signs Sparkle's XPC services, `Autoupdate` and
+`Updater.app` inside out before the framework (Downloader keeps its own entitlements). Never
+generate or handle the private key: the maintainer runs `generate_keys`.
+
+**Homebrew.** The tap (`open-southeners/homebrew-tap`) updates the `container-app` cask itself:
+its `update-packages` workflow runs on a schedule and opens a version/checksum PR. The release's
+`homebrew` job sends it a `package-released` dispatch so it runs at once, when the optional
+`HOMEBREW_TAP_TOKEN` secret is set. The cask has no `auto_updates`: `brew upgrade` still
+replaces the app, which also moves installs from before Sparkle onto it.
+
 CI builds the app for **arm64 only** (packages included, via `ARCHS=arm64` on the command line;
 the project-level setting doesn't reach Swift packages) and caches `build/DerivedData` and
 `build/SourcePackages`, so a build only recompiles the app's own sources. It builds Release with

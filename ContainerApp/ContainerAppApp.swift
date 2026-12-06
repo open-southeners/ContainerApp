@@ -5,6 +5,7 @@ import SwiftUI
 @main
 struct ContainerAppApp: App {
     @State private var model: ContainersViewModel
+    @State private var updater = AppUpdater()
 
     init() {
         let model: ContainersViewModel
@@ -59,7 +60,10 @@ struct ContainerAppApp: App {
         .handlesExternalEvents(matching: [WidgetShared.urlScheme])
         .defaultSize(width: 1100, height: 720)
         .commands {
-            CommandGroup(replacing: .appInfo) { AboutCommand() }
+            CommandGroup(replacing: .appInfo) {
+                AboutCommand()
+                CheckForUpdatesButton(updater: updater)
+            }
             CommandGroup(after: .textEditing) {
                 Button("Find") { model.requestSearchFocus() }
                     .keyboardShortcut("f")
@@ -69,6 +73,7 @@ struct ContainerAppApp: App {
         Settings {
             SettingsView()
                 .environment(model)
+                .environment(updater)
         }
         .windowResizability(.contentMinSize)
 

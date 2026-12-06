@@ -13,7 +13,9 @@ settings:
     ARCHS: arm64
     # The app's version, shared by the widget extension (which must match the app).
     MARKETING_VERSION: "1.7.0"
-    CURRENT_PROJECT_VERSION: "1"
+    # Sparkle compares CFBundleVersion to decide whether a release is newer, so the build
+    # number follows the version.
+    CURRENT_PROJECT_VERSION: $(MARKETING_VERSION)
 
 packages:
   Yams:
@@ -25,6 +27,10 @@ packages:
   SwiftSystem:
     url: https://github.com/apple/swift-system.git
     from: 1.6.4
+  # In-app updates from the appcast each release publishes (see scripts/make-appcast.py).
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: 2.7.0
   # Test target only: view snapshot tests. Not shipped, so not in ThirdPartyNotices.
   SnapshotTesting:
     url: https://github.com/pointfreeco/swift-snapshot-testing.git
@@ -63,6 +69,7 @@ targets:
         product: TerminalProgress
       - package: SwiftSystem
         product: SystemPackage
+      - package: Sparkle
     settings:
       base:
         SWIFT_VERSION: "6.0"
@@ -73,6 +80,9 @@ targets:
         PRODUCT_MODULE_NAME: ContainerApp
         PRODUCT_BUNDLE_IDENTIFIER: com.opensoutheners.ContainerApp
         INFOPLIST_FILE: ContainerApp/Resources/Info.plist
+        # Sparkle's EdDSA public key (generate_keys), checked against each update's
+        # signature. Empty: the build doesn't update itself.
+        SPARKLE_PUBLIC_ED_KEY: "pvl2wdRJexXvKpmmZadFWGKtaSBQOMkzv577kbYmG/U="
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_ENTITLEMENTS: ContainerApp/ContainerApp.entitlements
         CODE_SIGN_IDENTITY: "-"
