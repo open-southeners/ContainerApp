@@ -38,7 +38,7 @@ NOTICE_NAMES = ("NOTICE", "NOTICE.txt", "NOTICE.md", "NOTICES.txt")
 LICENSE_OVERRIDES = {"zstd": "LICENSE"}
 
 # Linked only into the test bundle (view snapshot tests), never shipped with the app.
-TEST_ONLY = {"swift-snapshot-testing", "swift-custom-dump", "swift-issue-reporting", "swift-syntax"}
+TEST_ONLY = {"swift-snapshot-testing", "swift-custom-dump", "swift-issue-reporting", "xctest-dynamic-overlay", "swift-syntax"}
 
 
 def checkouts_dir() -> Path:

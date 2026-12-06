@@ -29,6 +29,17 @@ packages:
   SnapshotTesting:
     url: https://github.com/pointfreeco/swift-snapshot-testing.git
     from: 1.18.0
+  # Test-only, held back so Xcode 26 (CI) and Xcode 27 resolve the same packages: newer
+  # releases add a Swift 6.4 manifest that names the renamed swift-issue-reporting while the
+  # older manifest names xctest-dynamic-overlay, and one Package.resolved can't pin both
+  # (they are the same repository). Snapshot-testing needs custom-dump 1.3.3+, which needs
+  # xctest-dynamic-overlay 1.2.2+.
+  CustomDump:
+    url: https://github.com/pointfreeco/swift-custom-dump
+    exactVersion: 1.7.0
+  XCTestDynamicOverlay:
+    url: https://github.com/pointfreeco/xctest-dynamic-overlay
+    exactVersion: 1.11.0
 
 targets:
   ContainerApp:
