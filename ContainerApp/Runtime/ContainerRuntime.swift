@@ -1,3 +1,5 @@
+import Foundation
+
 /// Abstraction over a container backend (CLI or native Swift).
 /// All methods are async throws so the caller never blocks the main actor.
 protocol ContainerRuntime: Sendable {
@@ -43,6 +45,19 @@ protocol ContainerRuntime: Sendable {
     func deleteImage(reference: String) async throws
     /// `container image prune` — removes dangling images and returns the bytes reclaimed.
     func pruneImages() async throws -> Int64
+    /// `container image pull <reference>`: fetches the image and unpacks it, reporting
+    /// progress. Returns the full reference it was stored under.
+    func pullImage(reference: String, progress: @escaping ImageProgressHandler) async throws -> String
+    /// `container image tag <reference> <newReference>`. Returns the full new reference.
+    func tagImage(reference: String, as newReference: String) async throws -> String
+    /// `container image push <reference>`, with the registry login the user set up
+    /// with `container registry login`.
+    func pushImage(reference: String, progress: @escaping ImageProgressHandler) async throws
+    /// `container image save -o <url> <references…>`: writes an OCI tar archive.
+    func saveImages(references: [String], to url: URL) async throws
+    /// `container image load -i <url>`: imports every image in a tar archive and
+    /// unpacks it. Returns the references loaded.
+    func loadImages(from url: URL, progress: @escaping ImageProgressHandler) async throws -> [String]
 
     // MARK: - Volume management
 

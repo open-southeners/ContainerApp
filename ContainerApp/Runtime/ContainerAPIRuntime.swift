@@ -6,6 +6,7 @@ import ContainerPersistence
 import ContainerResource
 import Foundation
 import SystemPackage
+import TerminalProgress
 
 // MARK: - ContainerAPIRuntime
 
@@ -283,6 +284,8 @@ final class ContainerAPIRuntime: ContainerRuntime {
                 return PrunePreview(kind: kind, candidates: try await networkCandidates(deleting: []))
             case .danglingImages:
                 return PrunePreview(kind: kind, candidates: try await danglingImageCandidates())
+            case .unusedImages:
+                return PrunePreview(kind: kind, candidates: try await unusedImageCandidates())
             case .everything:
                 let containers = try await stoppedContainerCandidates()
                 let deleting = Set(containers.map(\.id))
@@ -338,9 +341,23 @@ final class ContainerAPIRuntime: ContainerRuntime {
     }
 
     private func danglingImageCandidates() async throws -> [PruneCandidate] {
+        try await imageCandidates { image, _ in !Self.hasTag(image.reference) }
+    }
+
+    /// Images no container uses, running or not, like `container image prune --all`
+    /// (which compares each container's image reference). The runtime's own images
+    /// are left out.
+    private func unusedImageCandidates() async throws -> [PruneCandidate] {
+        let inUse = Set(try await client.list().map(\.configuration.image.reference))
+        return try await imageCandidates { image, _ in !inUse.contains(image.reference) }
+    }
+
+    private func imageCandidates(
+        where include: (ClientImage, ContainerSystemConfig) -> Bool
+    ) async throws -> [PruneCandidate] {
         let config = try await systemConfig()
         var candidates: [PruneCandidate] = []
-        for image in try await userImages(config) where !Self.hasTag(image.reference) {
+        for image in try await userImages(config) where include(image, config) {
             let summary = try await image.toImageResource(containerSystemConfig: config).toImageSummary()
             candidates.append(PruneCandidate(
                 id: summary.reference, category: .images, name: summary.displayName,
@@ -566,6 +583,84 @@ final class ContainerAPIRuntime: ContainerRuntime {
         }
     }
 
+    /// Fetches and unpacks the image like `container image pull`: for every platform
+    /// unless `CONTAINER_DEFAULT_PLATFORM` names one.
+    func pullImage(reference: String, progress: @escaping ImageProgressHandler) async throws -> String {
+        try await request(id: reference) {
+            let config = try await systemConfig()
+            let platform = try DefaultPlatform.resolve(platform: nil, os: nil, arch: nil)
+            let normalized = try ClientImage.normalizeReference(reference, containerSystemConfig: config)
+            let tracker = ProgressTracker(progress)
+            await tracker.send([.description("Fetching image")])
+            let image = try await ClientImage.pull(
+                reference: normalized, platform: platform, containerSystemConfig: config,
+                progressUpdate: tracker.handler
+            )
+            await tracker.send([.description("Unpacking image")])
+            try await image.unpack(platform: platform, progressUpdate: tracker.handler)
+            return image.reference
+        }
+    }
+
+    /// Gives the image another name, like `container image tag`.
+    func tagImage(reference: String, as newReference: String) async throws -> String {
+        try await request(id: reference) {
+            let config = try await systemConfig()
+            let existing = try await ClientImage.get(reference: reference, containerSystemConfig: config)
+            let target = try ClientImage.normalizeReference(newReference, containerSystemConfig: config)
+            return try await existing.tag(new: target).reference
+        }
+    }
+
+    /// Uploads the image to its registry, like `container image push`.
+    func pushImage(reference: String, progress: @escaping ImageProgressHandler) async throws {
+        try await request(id: reference) {
+            let config = try await systemConfig()
+            let platform = try DefaultPlatform.resolve(platform: nil, os: nil, arch: nil)
+            let image = try await ClientImage.get(reference: reference, containerSystemConfig: config)
+            let tracker = ProgressTracker(progress)
+            await tracker.send([.description("Pushing image")])
+            try await image.push(
+                platform: platform, scheme: .https, containerSystemConfig: config,
+                progressUpdate: tracker.handler
+            )
+        }
+    }
+
+    /// Writes the images to an OCI tar archive, like `container image save -o`.
+    func saveImages(references: [String], to url: URL) async throws {
+        try await request(id: references.first) {
+            let config = try await systemConfig()
+            let platform = try DefaultPlatform.resolve(platform: nil, os: nil, arch: nil)
+            // The apiserver writes the file itself: start from an empty one, as the CLI
+            // does for its temporary file.
+            let path = url.path(percentEncoded: false)
+            guard FileManager.default.createFile(atPath: path, contents: nil) else {
+                throw ContainerRuntimeError.requestFailed(message: "Couldn't create \(url.lastPathComponent)")
+            }
+            do {
+                try await ClientImage.save(references: references, out: path, platform: platform, containerSystemConfig: config)
+            } catch {
+                try? FileManager.default.removeItem(at: url)
+                throw error
+            }
+        }
+    }
+
+    /// Imports a tar archive and unpacks what it holds, like `container image load -i`.
+    func loadImages(from url: URL, progress: @escaping ImageProgressHandler) async throws -> [String] {
+        try await request {
+            let tracker = ProgressTracker(progress)
+            await tracker.send([.description("Loading archive")])
+            let result = try await ClientImage.load(from: url.path(percentEncoded: false))
+            await tracker.send([.description("Unpacking image")])
+            for image in result.images {
+                try await image.unpack(platform: nil, progressUpdate: tracker.handler)
+            }
+            return result.images.map(\.reference)
+        }
+    }
+
     // MARK: - Volume management
 
     func listVolumes() async throws -> [VolumeSummary] {
@@ -682,5 +777,42 @@ final class ContainerAPIRuntime: ContainerRuntime {
             }
             try await networkClient.delete(id: name)
         }
+    }
+}
+
+// MARK: - Image transfer progress
+
+/// Turns the library's progress events into `ImageTransferProgress` for the UI.
+private actor ProgressTracker {
+    private var progress = ImageTransferProgress()
+    private let report: ImageProgressHandler
+
+    init(_ report: @escaping ImageProgressHandler) {
+        self.report = report
+    }
+
+    nonisolated var handler: ProgressUpdateHandler {
+        { [self] events in await self.receive(events) }
+    }
+
+    func send(_ events: [ImageTransferProgress.Event]) {
+        progress.apply(events)
+        report(progress)
+    }
+
+    private func receive(_ events: [ProgressUpdateEvent]) {
+        send(events.compactMap { event -> ImageTransferProgress.Event? in
+            switch event {
+            case .addSize(let value): .addSize(value)
+            case .setSize(let value): .setSize(value)
+            case .addTotalSize(let value): .addTotalSize(value)
+            case .setTotalSize(let value): .setTotalSize(value)
+            case .addItems(let value): .addItems(value)
+            case .setItems(let value): .setItems(value)
+            case .addTotalItems(let value): .addTotalItems(value)
+            case .setTotalItems(let value): .setTotalItems(value)
+            default: nil
+            }
+        })
     }
 }

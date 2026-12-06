@@ -12,7 +12,7 @@ struct VolumeSummary: Identifiable, Hashable, Sendable {
     let format: String
     /// The volume's disk image on the host.
     let source: String
-    let createdAt: Date?
+    var createdAt: Date?
     let labels: [String: String]
     /// Created for a container's unnamed `-v /path` mount; named by a UUID.
     let isAnonymous: Bool

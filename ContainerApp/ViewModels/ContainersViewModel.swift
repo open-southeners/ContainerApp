@@ -168,6 +168,10 @@ final class ContainersViewModel {
     /// Transient result of the most recent prune, e.g. `"Deleted 2 containers and
     /// freed 4.6 GB"`.  Cleared when the user dismisses.
     var pruneSummary: String?
+    /// The pull, push or load running now, with its progress; nil when none is.
+    var imageTransfer: ImageTransfer?
+    /// Result of the last pull, tag, push, save or load, e.g. "Pulled nginx:latest".
+    var imageActionResult: String?
 
     // MARK: Disk usage and DNS (Settings)
 
@@ -453,7 +457,7 @@ final class ContainersViewModel {
         let paths = composeStore.paths()
 
         // Reparse each file off the main actor to avoid blocking the UI during disk I/O.
-        let projects: [ComposeProject] = await Task.detached(priority: .utility) {
+        let parsed: [ComposeProject] = await Task.detached(priority: .utility) {
             paths.map { path -> ComposeProject in
                 let fileURL = URL(fileURLWithPath: path)
                 do {
@@ -476,6 +480,7 @@ final class ContainersViewModel {
                 }
             }
         }.value
+        let projects = withActiveProfiles(parsed)
 
         // Probe the compose binary version only when not yet determined.
         var versionString: String?
@@ -1223,7 +1228,14 @@ final class ContainersViewModel {
                 }
             }
             let images = preview.candidates(in: .images)
-            if !images.isEmpty {
+            if preview.kind == .unusedImages {
+                // Tagged images too: delete exactly the ones listed, one by one.
+                for candidate in images {
+                    if try await attempt(candidate, { try await runtime.deleteImage(reference: candidate.id) }) {
+                        result.images += 1
+                    }
+                }
+            } else if !images.isEmpty {
                 do {
                     result.freedBytes += try await runtime.pruneImages()
                     result.images = images.count
@@ -1284,6 +1296,123 @@ final class ContainersViewModel {
         } catch {
             handle(error)
         }
+    }
+
+    // MARK: Image transfer actions
+
+    /// Pulls `reference` with progress in `imageTransfer`, then selects the image.
+    /// Returns `false` when the reference doesn't look like one or the pull failed.
+    @discardableResult
+    func pullImage(reference rawReference: String) async -> Bool {
+        let reference = rawReference.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard ImageReferenceInput.isPlausible(reference) else {
+            errorMessage = "“\(reference)” isn't an image reference, e.g. nginx:latest or ghcr.io/owner/app:1.0"
+            return false
+        }
+        let pulled: String? = await transfer("Pulling \(reference)") { progress in
+            try await self.runtime.pullImage(reference: reference, progress: progress)
+        }
+        guard let pulled else { return false }
+        imageActionResult = "Pulled \(Self.shortReference(pulled))"
+        await refresh()
+        selectedImageID = images.first { $0.reference == pulled }?.id
+        return true
+    }
+
+    /// Gives `image` the name `newReference`; selects the new name.
+    @discardableResult
+    func tagImage(_ image: ImageSummary, as rawReference: String) async -> Bool {
+        let newReference = rawReference.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard ImageReferenceInput.isPlausible(newReference) else {
+            errorMessage = "“\(newReference)” isn't an image reference, e.g. myregistry.local/app:1.0"
+            return false
+        }
+        do {
+            let tagged = try await runtime.tagImage(reference: image.reference, as: newReference)
+            errorMessage = nil
+            imageActionResult = "Tagged \(Self.shortReference(image.reference)) as \(Self.shortReference(tagged))"
+            await refresh()
+            selectedImageID = images.first { $0.reference == tagged }?.id
+            return true
+        } catch {
+            handle(error)
+            return false
+        }
+    }
+
+    /// Pushes `image` to its registry with progress in `imageTransfer`.
+    @discardableResult
+    func pushImage(_ image: ImageSummary) async -> Bool {
+        let pushed: Void? = await transfer("Pushing \(Self.shortReference(image.reference))") { progress in
+            try await self.runtime.pushImage(reference: image.reference, progress: progress)
+        }
+        guard pushed != nil else { return false }
+        imageActionResult = "Pushed \(Self.shortReference(image.reference))"
+        return true
+    }
+
+    /// Saves `images` to a tar archive at `url`.
+    @discardableResult
+    func saveImages(_ images: [ImageSummary], to url: URL) async -> Bool {
+        guard !images.isEmpty else { return false }
+        let saved: Void? = await transfer("Saving to \(url.lastPathComponent)") { _ in
+            try await self.runtime.saveImages(references: images.map(\.reference), to: url)
+        }
+        guard saved != nil else { return false }
+        let names = images.count == 1 ? Self.shortReference(images[0].reference) : "\(images.count) images"
+        imageActionResult = "Saved \(names) to \(url.lastPathComponent)"
+        return true
+    }
+
+    /// Loads every image in the tar archive at `url`.
+    @discardableResult
+    func loadImages(from url: URL) async -> Bool {
+        let loaded: [String]? = await transfer("Loading \(url.lastPathComponent)") { progress in
+            try await self.runtime.loadImages(from: url, progress: progress)
+        }
+        guard let loaded else { return false }
+        imageActionResult = switch loaded.count {
+        case 0: "\(url.lastPathComponent) held no images"
+        case 1: "Loaded \(Self.shortReference(loaded[0]))"
+        default: "Loaded \(loaded.count) images from \(url.lastPathComponent)"
+        }
+        await refresh()
+        if let first = loaded.first { selectedImageID = images.first { $0.reference == first }?.id }
+        return true
+    }
+
+    /// Runs `work` as the current transfer, one at a time; nil when it failed (the
+    /// error is shown) or another transfer is running.
+    private func transfer<T: Sendable>(
+        _ title: String,
+        _ work: @escaping @Sendable (@escaping ImageProgressHandler) async throws -> T
+    ) async -> T? {
+        guard imageTransfer == nil else { return nil }
+        let id = UUID()
+        imageTransfer = ImageTransfer(id: id, title: title)
+        defer { if imageTransfer?.id == id { imageTransfer = nil } }
+        let progress: ImageProgressHandler = { [weak self] update in
+            Task { @MainActor in
+                guard self?.imageTransfer?.id == id else { return }
+                self?.imageTransfer?.progress = update
+            }
+        }
+        do {
+            let value = try await work(progress)
+            errorMessage = nil
+            return value
+        } catch {
+            handle(error)
+            return nil
+        }
+    }
+
+    /// `docker.io/library/nginx:latest` → `nginx:latest`, as the Images page shows names.
+    nonisolated static func shortReference(_ reference: String) -> String {
+        for prefix in ["docker.io/library/", "docker.io/"] where reference.hasPrefix(prefix) {
+            return String(reference.dropFirst(prefix.count))
+        }
+        return reference
     }
 
     // MARK: Volume actions
@@ -1413,13 +1542,28 @@ final class ContainersViewModel {
         }
     }
 
+    /// Runs `container-compose pull` for every enabled service in `project`.
+    @discardableResult
+    func pullProject(_ project: ComposeProject) -> Task<Void, Never> {
+        composeAction(project) { progress in
+            try await self.composeRuntime.pull(project: project, services: [], progress: progress)
+        }
+    }
+
+    /// Runs `container-compose pull` for one service in `project`.
+    @discardableResult
+    func pullService(_ name: String, in project: ComposeProject) -> Task<Void, Never> {
+        composeAction(project) { progress in
+            try await self.composeRuntime.pull(project: project, services: [name], progress: progress)
+        }
+    }
+
     /// Stops all running containers for `project` by calling `ContainerRuntime.stop(id:)`
     /// on each matched container in dependency-aware stop order (dependents before
     /// their dependencies, reverse YAML order for services with no dependencies).
     ///
-    /// Does NOT call `ComposeRuntime` — `container-compose down` 0.12.0 has an XPC
-    /// protocol mismatch with container runtime 1.0.0.  Native `container stop` is used
-    /// instead (verified working on compose-created containers).
+    /// Does NOT call `ComposeRuntime`: `container-compose down` stops services in file
+    /// order, not dependency order (see `ComposeRuntime`).
     ///
     /// - Returns: The underlying `Task` (discardable).  Tests may `await` it to observe
     ///   post-action state without polling.
@@ -1466,11 +1610,10 @@ final class ContainersViewModel {
         }
     }
 
-    /// Stops a single running service container, stopping direct dependents first.
+    /// Stops a single running service container, stopping its dependents first.
     ///
-    /// Before stopping `name`, any other services in `project` that directly depend on
-    /// `name` (per `project.serviceDependencies`) and are currently running are stopped
-    /// first — direct dependents only (not transitive).
+    /// Before stopping `name`, every running service in `project` that depends on it,
+    /// directly or through others, is stopped, dependents before their dependencies.
     ///
     /// Does NOT call `ComposeRuntime` — see `downProject(_:)` for the rationale.
     ///
@@ -1482,12 +1625,13 @@ final class ContainersViewModel {
         let statuses = Self.serviceStatuses(for: project, containers: containers)
         let statusMap = Dictionary(uniqueKeysWithValues: statuses.map { ($0.serviceName, $0) })
 
-        // Collect direct dependents: services whose `depends_on` includes `name`.
-        let dependents = project.serviceNames.filter { svc in
-            svc != name && (project.serviceDependencies[svc] ?? []).contains(name)
-        }
-        // Stop running dependents first, then the target service.
-        let stopOrder = dependents + [name]
+        // Stop every running service that depends on this one, directly or through
+        // others, dependents first, then the service itself.
+        let stopOrder = ComposeFileParser.serviceStopOrder(
+            for: name,
+            serviceNames: project.serviceNames,
+            dependencies: project.serviceDependencies
+        )
 
         return composeAction(project) { _ in
             var stopped = 0
@@ -1602,6 +1746,25 @@ final class ContainersViewModel {
                 }
             }
         }.value
-        composeProjects = projects
+        composeProjects = withActiveProfiles(projects)
+    }
+
+    /// `projects` with each one's saved profiles turned on (only profiles its compose
+    /// file still declares).
+    private func withActiveProfiles(_ projects: [ComposeProject]) -> [ComposeProject] {
+        projects.map { project in
+            var project = project
+            let declared = Set(project.profiles)
+            project.activeProfiles = composeStore.activeProfiles(for: project.id).filter(declared.contains)
+            return project
+        }
+    }
+
+    /// Turns `profile` on or off for `project`, saved for next time.
+    func setProfile(_ profile: String, active: Bool, in project: ComposeProject) {
+        var profiles = composeStore.activeProfiles(for: project.id).filter { $0 != profile }
+        if active { profiles.append(profile) }
+        composeStore.setActiveProfiles(profiles.sorted(), for: project.id)
+        composeProjects = withActiveProfiles(composeProjects)
     }
 }

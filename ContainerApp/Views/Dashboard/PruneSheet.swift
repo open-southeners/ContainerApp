@@ -125,7 +125,7 @@ struct PruneSheet: View {
                     }
                 }
             )) {
-                Text("\(category.title) (\(candidates.count))")
+                Text("\(kind == .unusedImages && category == .images ? "Unused images" : category.title) (\(candidates.count))")
             }
             .toggleStyle(.checkbox)
             Spacer()
@@ -193,6 +193,7 @@ struct PruneSheet: View {
         case .unusedVolumes: "Prune unused volumes"
         case .unusedNetworks: "Prune unused networks"
         case .danglingImages: "Prune dangling images"
+        case .unusedImages: "Prune all unused images"
         case .everything: "Prune everything unused"
         }
     }
@@ -207,6 +208,8 @@ struct PruneSheet: View {
             "Networks no container is attached to, running or stopped, are deleted. The built-in default network stays."
         case .danglingImages:
             "Untagged images that no container uses are deleted. Tagged images stay."
+        case .unusedImages:
+            "Every image no container uses, running or stopped, is deleted, tagged or not. You'd have to pull or load them again to use them."
         case .everything:
             "Stopped containers, the volumes and networks no other container uses, and untagged images are deleted. Running containers, what they use, and tagged images stay. Uncheck anything you want to keep."
         }
@@ -218,6 +221,7 @@ struct PruneSheet: View {
         case .unusedVolumes: "There are no unused volumes."
         case .unusedNetworks: "There are no unused networks."
         case .danglingImages: "There are no dangling images."
+        case .unusedImages: "Every image is used by a container."
         case .everything: "There's nothing to prune."
         }
     }
@@ -228,7 +232,7 @@ struct PruneSheet: View {
         case .stoppedContainers: return count == 1 ? "Delete 1 Container" : "Delete \(count) Containers"
         case .unusedVolumes: return count == 1 ? "Delete 1 Volume" : "Delete \(count) Volumes"
         case .unusedNetworks: return count == 1 ? "Delete 1 Network" : "Delete \(count) Networks"
-        case .danglingImages: return count == 1 ? "Delete 1 Image" : "Delete \(count) Images"
+        case .danglingImages, .unusedImages: return count == 1 ? "Delete 1 Image" : "Delete \(count) Images"
         case .everything: return count == 1 ? "Delete 1 Item" : "Delete \(count) Items"
         }
     }

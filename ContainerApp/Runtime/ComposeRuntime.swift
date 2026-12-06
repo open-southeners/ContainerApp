@@ -9,10 +9,13 @@ typealias ComposeProgressHandler = @Sendable (String) -> Void
 /// Compose is a separate binary with its own lifecycle and binary discovery chain,
 /// so it gets its own seam rather than widening `ContainerRuntime`.
 ///
-/// `down` is intentionally absent: `container-compose down` 0.12.0 has an XPC
-/// protocol mismatch against container runtime 1.0.0 and does not stop containers
-/// reliably.  Stop/teardown is handled in the view model via `ContainerRuntime.stop(id:)`
-/// on the matched running containers.  Revisit when the brew formula reaches 1.0.0+.
+/// Every command passes `--profile` for the project's active profiles (and for the
+/// profiles of services named explicitly).
+///
+/// `down` is intentionally absent: the view model stops the matched containers itself
+/// with `ContainerRuntime.stop(id:)`, in dependency order. `container-compose down`
+/// (1.3.0) stops services in file order and leaves a service's dependents running
+/// (0.12.0's didn't work at all against runtime 1.0.0).
 protocol ComposeRuntime: Sendable {
     /// `container-compose up -d [-b] [--no-cache] [services…]`, cwd = compose folder.
     ///
@@ -36,6 +39,15 @@ protocol ComposeRuntime: Sendable {
         project: ComposeProject,
         services: [String],
         noCache: Bool,
+        progress: @escaping ComposeProgressHandler
+    ) async throws -> String
+
+    /// `container-compose pull [services…]`: fetches the services' images.
+    ///
+    /// - Returns: Trimmed, ANSI-stripped stdout for the per-project "last output" panel.
+    func pull(
+        project: ComposeProject,
+        services: [String],
         progress: @escaping ComposeProgressHandler
     ) async throws -> String
 

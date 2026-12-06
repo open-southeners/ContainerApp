@@ -365,6 +365,52 @@ struct ComposeFileParserTests {
         #expect(webDeps == ["nonexistent"])
     }
 
+    // MARK: serviceStopOrder
+
+    @Test("serviceStopOrder: a three-level chain stops every indirect dependent first")
+    func serviceStopOrderChain() {
+        // web → api → db, plus an unrelated worker.
+        let order = ComposeFileParser.serviceStopOrder(
+            for: "db",
+            serviceNames: ["db", "api", "web", "worker"],
+            dependencies: ["web": ["api"], "api": ["db"]]
+        )
+        #expect(order == ["web", "api", "db"])
+    }
+
+    @Test("serviceStopOrder: a service nothing depends on stops alone")
+    func serviceStopOrderLeaf() {
+        let order = ComposeFileParser.serviceStopOrder(
+            for: "web",
+            serviceNames: ["db", "api", "web"],
+            dependencies: ["web": ["api"], "api": ["db"]]
+        )
+        #expect(order == ["web"])
+    }
+
+    @Test("serviceStopOrder: diamond dependents come before the shared dependency, once each")
+    func serviceStopOrderDiamond() {
+        let order = ComposeFileParser.serviceStopOrder(
+            for: "d",
+            serviceNames: ["a", "b", "c", "d", "e"],
+            dependencies: ["a": ["b", "c"], "b": ["d"], "c": ["d"]]
+        )
+        #expect(order.first == "a")
+        #expect(order.last == "d")
+        #expect(Set(order) == ["a", "b", "c", "d"])
+        #expect(order.count == 4)
+    }
+
+    @Test("serviceStopOrder: a cycle still ends with the target and stops each service once")
+    func serviceStopOrderCycle() {
+        let order = ComposeFileParser.serviceStopOrder(
+            for: "a",
+            serviceNames: ["a", "b"],
+            dependencies: ["a": ["b"], "b": ["a"]]
+        )
+        #expect(order == ["b", "a"])
+    }
+
     // MARK: stopOrder
 
     @Test("stopOrder: simple chain — dependent before dependency")

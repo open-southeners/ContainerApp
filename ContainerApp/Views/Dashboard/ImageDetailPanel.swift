@@ -27,10 +27,12 @@ enum ImageDetailTab: String, CaseIterable, Hashable {
 
 /// Detail panel shown below the image table for the selected image, laid out like
 /// the container panel. Header: name, tag and in-use badges on the left; on the right
-/// the view buttons (Overview, Environment), then Delete. Body: the selected view.
+/// the view buttons (Overview, Environment), then Tag, Push, Save and Delete. Body: the selected view.
 struct ImageDetailPanel: View {
     @Environment(ContainersViewModel.self) private var model
     let image: ImageSummary
+    /// Asks the images view to show the Tag sheet for this image.
+    let onTag: () -> Void
     /// Asks the images view to confirm and delete this image.
     let onDelete: () -> Void
 
@@ -120,6 +122,15 @@ struct ImageDetailPanel: View {
             Divider()
                 .frame(height: 20)
 
+            DetailActionButton(title: "Tag", systemImage: "tag", iconOnly: iconOnly, action: onTag)
+            DetailActionButton(title: "Push", systemImage: "arrow.up.circle", iconOnly: iconOnly) {
+                Task { await model.pushImage(image) }
+            }
+            .disabled(model.imageTransfer != nil)
+            DetailActionButton(title: "Save", systemImage: "square.and.arrow.down", iconOnly: iconOnly) {
+                ImageArchivePanel.save([image], model: model)
+            }
+            .disabled(model.imageTransfer != nil)
             DetailActionButton(title: "Delete", systemImage: "trash", role: .destructive, iconOnly: iconOnly, action: onDelete)
         }
         .lineLimit(1)

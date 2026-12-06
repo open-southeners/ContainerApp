@@ -11,6 +11,8 @@ struct ContainersDashboardView: View {
     @State private var isCreatingVolume = false
     /// Whether the New Network sheet is showing.
     @State private var isCreatingNetwork = false
+    /// Whether the Pull Image sheet is showing.
+    @State private var isPullingImage = false
 
     /// What the toolbar's Prune button prunes in the current section; `nil` hides it.
     /// Compose has no prune of its own (projects are removed inside
@@ -63,6 +65,23 @@ struct ContainersDashboardView: View {
                 }
                 .disabled(true)
 
+                if model.sidebarSelection == .images {
+                    Button {
+                        isPullingImage = true
+                    } label: {
+                        Label("Pull Image", systemImage: "arrow.down.circle")
+                    }
+                    .disabled(model.systemStatus != .running || model.imageTransfer != nil)
+
+                    Button {
+                        ImageArchivePanel.load(model: model)
+                    } label: {
+                        Label("Load Images", systemImage: "square.and.arrow.up.on.square")
+                    }
+                    .help("Load images from a .tar archive")
+                    .disabled(model.systemStatus != .running || model.imageTransfer != nil)
+                }
+
                 if model.sidebarSelection == .volumes {
                     Button {
                         isCreatingVolume = true
@@ -81,7 +100,15 @@ struct ContainersDashboardView: View {
                     .disabled(model.systemStatus != .running)
                 }
 
-                if let kind = sectionPruneKind {
+                if sectionPruneKind == .danglingImages {
+                    // Images offer two prunes, like `container image prune [--all]`.
+                    Menu {
+                        Button("Dangling Images…") { pruneKind = .danglingImages }
+                        Button("All Unused Images…") { pruneKind = .unusedImages }
+                    } label: {
+                        Label(pruneButtonTitle, systemImage: "trash.slash")
+                    }
+                } else if let kind = sectionPruneKind {
                     Button {
                         pruneKind = kind
                     } label: {
@@ -98,6 +125,9 @@ struct ContainersDashboardView: View {
         }
         .sheet(isPresented: $isCreatingNetwork) {
             NewNetworkSheet()
+        }
+        .sheet(isPresented: $isPullingImage) {
+            PullImageSheet()
         }
         .task {
             // Initial full refresh (shows isLoading indicator)

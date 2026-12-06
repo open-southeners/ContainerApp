@@ -161,6 +161,11 @@ struct ComposeProjectsView: View {
                             }
                             .disabled(isBusy || isMissing)
 
+                            Button("Pull") {
+                                model.pullProject(project)
+                            }
+                            .disabled(isBusy || isMissing)
+
                             Divider()
 
                             Button("Remove from List…", role: .destructive) {

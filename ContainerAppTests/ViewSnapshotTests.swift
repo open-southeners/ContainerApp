@@ -1,0 +1,225 @@
+import AppKit
+import Foundation
+import SnapshotTesting
+import SwiftUI
+import Testing
+@testable import ContainerApp
+
+/// Pixel snapshots of the dashboard pages, their detail panels, the prune sheet and
+/// the Settings tabs, on the mock runtime's demo data.
+///
+/// Rendering differs between macOS versions, so references live in a folder per major
+/// version (`__Snapshots__/macOS-27/`). Every test renders its view on any macOS, but
+/// compares pixels only where that version has references; elsewhere (CI runs an older
+/// macOS) it just checks that the view renders. To record or update the references,
+/// run the suite with `TEST_RUNNER_SNAPSHOT_RECORD=1` in the environment:
+///
+///     TEST_RUNNER_SNAPSHOT_RECORD=1 xcodebuild -scheme ContainerApp \
+///       -destination 'platform=macOS,arch=arm64' test -only-testing:ContainerAppTests/ViewSnapshotTests
+@MainActor
+@Suite("View snapshots", .serialized)
+struct ViewSnapshotTests {
+
+    // MARK: Pages
+
+    @Test("Containers page with the selected container's details")
+    func containersPage() async throws {
+        let model = try await makeModel(section: .all)
+        let index = try #require(model.containers.firstIndex { $0.state == .running })
+        undate(&model.containers[index])
+        model.selectedContainerID = model.containers[index].id
+        try await snapshot(ContainerContentView(), model: model, named: "containers")
+    }
+
+    @Test("Containers page with nothing selected")
+    func containersPageEmptySelection() async throws {
+        let model = try await makeModel(section: .stopped)
+        try await snapshot(ContainerContentView(), model: model, named: "stopped")
+    }
+
+    @Test("Images page with the selected image's details")
+    func imagesPage() async throws {
+        let model = try await makeModel(section: .images)
+        let index = try #require(model.images.firstIndex { $0.isInUse })
+        model.images[index].createdAt = nil
+        model.selectedImageID = model.images[index].id
+        try await snapshot(ContainerContentView(), model: model, named: "images")
+    }
+
+    @Test("Images page while a pull is running, with the last result")
+    func imagesPageTransfer() async throws {
+        let model = try await makeModel(section: .images)
+        var progress = ImageTransferProgress()
+        progress.apply([.description("Fetching image"), .setTotalSize(48_000_000), .setSize(18_000_000)])
+        model.imageTransfer = ImageTransfer(id: UUID(), title: "Pulling caddy:2", progress: progress)
+        model.imageActionResult = "Tagged nginx:latest as registry.local/web:1.0"
+        try await snapshot(ContainerContentView(), model: model, named: "images-transfer")
+    }
+
+    @Test("Volumes page with the selected volume's details")
+    func volumesPage() async throws {
+        let model = try await makeModel(section: .volumes)
+        try #require(!model.volumes.isEmpty)
+        model.volumes[0].createdAt = nil
+        model.selectedVolumeName = model.volumes[0].name
+        try await snapshot(ContainerContentView(), model: model, named: "volumes")
+    }
+
+    @Test("Networks page with the selected network's details")
+    func networksPage() async throws {
+        let model = try await makeModel(section: .networks)
+        try #require(!model.networks.isEmpty)
+        model.networks[0].createdAt = nil
+        model.selectedNetworkName = model.networks[0].name
+        try await snapshot(ContainerContentView(), model: model, named: "networks")
+    }
+
+    @Test("Compose page with the selected project's services")
+    func composePage() async throws {
+        let model = try await makeModel(section: .compose)
+        var project = try ComposeFileParser.parse(
+            text: """
+            name: shop
+            services:
+              db:
+                image: postgres:17
+              web:
+                image: nginx:latest
+                depends_on: [db]
+              debug:
+                image: busybox:latest
+                profiles: [debug]
+            """,
+            fileURL: URL(fileURLWithPath: "/Users/demo/Projects/shop/compose.yml")
+        )
+        project.activeProfiles = []
+        model.composeProjects = [project]
+        model.selectedComposeProjectID = project.id
+        try await snapshot(ContainerContentView(), model: model, named: "compose")
+    }
+
+    // MARK: Prune sheet
+
+    @Test("Prune sheet", arguments: [PruneKind.stoppedContainers, .unusedImages, .everything])
+    func pruneSheet(kind: PruneKind) async throws {
+        let model = try await makeModel(section: .all)
+        try await snapshot(PruneSheet(kind: kind), model: model, size: nil, named: "prune-\(kind.id)")
+    }
+
+    // MARK: Settings
+
+    @Test("Settings → System")
+    func systemSettings() async throws {
+        let model = try await makeModel(section: .all)
+        let tab = Form { ContainerSystemSettingsSections() }.formStyle(.grouped)
+        try await snapshot(tab, model: model, size: CGSize(width: 620, height: 620), named: "settings-system")
+    }
+
+    @Test("Settings → Storage")
+    func storageSettings() async throws {
+        let model = try await makeModel(section: .all)
+        try await snapshot(StorageSettingsTab(), model: model, size: CGSize(width: 620, height: 620), named: "settings-storage")
+    }
+
+    @Test("Settings → DNS")
+    func dnsSettings() async throws {
+        let model = try await makeModel(section: .all)
+        try await snapshot(DNSSettingsTab(), model: model, size: CGSize(width: 620, height: 620), named: "settings-dns")
+    }
+
+    // MARK: Harness
+
+    /// Detail panels show dates in full, and the demo data's dates follow the clock,
+    /// so the selected item's dates are cleared ("–") to keep its reference stable.
+    /// Tables show relative dates ("5 days ago"), which the demo data keeps steady.
+    private func undate(_ container: inout ContainerSummary) {
+        container.createdAt = nil
+        container.startedAt = nil
+    }
+
+    /// A view model on fresh demo data, refreshed once, showing `section`.
+    private func makeModel(section: SidebarSection) async throws -> ContainersViewModel {
+        let suiteName = "com.opensoutheners.ContainerAppTests.ViewSnapshotTests"
+        UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
+        let mock = MockContainerRuntime()
+        let model = ContainersViewModel(
+            runtime: mock,
+            composeRuntime: MockComposeRuntime(containerRuntime: mock),
+            composeStore: ComposeProjectStore(defaults: try #require(UserDefaults(suiteName: suiteName)))
+        )
+        model.sidebarSelection = section
+        await model.refresh()
+        #expect(model.systemStatus == .running)
+        return model
+    }
+
+    /// Renders `view` in light mode in an off-screen window, lets its own loading
+    /// finish, then compares it with the reference (see the suite's notes).
+    /// `size: nil` uses the view's own fitting size, for sheets.
+    private func snapshot(
+        _ view: some View,
+        model: ContainersViewModel,
+        size: CGSize? = CGSize(width: 1000, height: 640),
+        named name: String,
+        fileID: StaticString = #fileID,
+        filePath: StaticString = #filePath,
+        testName: String = #function,
+        line: UInt = #line,
+        column: UInt = #column
+    ) async throws {
+        let hosting = NSHostingView(rootView: view.environment(model))
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: size ?? CGSize(width: 600, height: 400)),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = hosting
+        defer { window.close() }
+
+        // Let `.task`s load (inspect, prune preview: the mock waits ~200 ms per call)
+        // and the layout settle.
+        try await Task.sleep(for: .milliseconds(900))
+        if size == nil {
+            hosting.frame.size = hosting.fittingSize
+            window.setContentSize(hosting.fittingSize)
+        }
+        hosting.layoutSubtreeIfNeeded()
+        #expect(hosting.frame.width > 0 && hosting.frame.height > 0)
+
+        let directory = Self.referenceDirectory(filePath: filePath)
+        let recording = ProcessInfo.processInfo.environment["SNAPSHOT_RECORD"] == "1"
+        guard recording || FileManager.default.fileExists(atPath: directory) else { return }
+
+        let failure = verifySnapshot(
+            of: hosting as NSView,
+            as: .image(precision: 1, perceptualPrecision: 0.98),
+            named: name,
+            record: recording ? .all : .never,
+            snapshotDirectory: directory,
+            fileID: fileID,
+            file: filePath,
+            testName: Self.fileSafe(testName),
+            line: line,
+            column: column
+        )
+        if let failure, !recording {
+            Issue.record(Comment(rawValue: failure))
+        }
+    }
+
+    /// `ContainerAppTests/__Snapshots__/macOS-<major>`.
+    private static func referenceDirectory(filePath: StaticString) -> String {
+        let major = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+        return URL(fileURLWithPath: "\(filePath)")
+            .deletingLastPathComponent()
+            .appendingPathComponent("__Snapshots__/macOS-\(major)")
+            .path
+    }
+
+    /// `pruneSheet(kind:)` → `pruneSheet`.
+    private static func fileSafe(_ name: String) -> String {
+        String(name.prefix { $0 != "(" })
+    }
+}

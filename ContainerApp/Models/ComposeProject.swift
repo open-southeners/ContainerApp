@@ -41,6 +41,14 @@ struct ComposeProject: Identifiable, Hashable, Sendable {
     /// for the map form.  Services with no `depends_on:` entry are absent from the map.
     let serviceDependencies: [String: [String]]
 
+    /// `profiles:` per service, as declared in the compose file. A service with
+    /// profiles only runs when one of them is active; services without are always on.
+    let serviceProfiles: [String: [String]]
+
+    /// The profiles the user turned on for this project, passed to every compose
+    /// command as `--profile`. Saved by `ComposeProjectStore`, not the compose file.
+    var activeProfiles: [String] = []
+
     /// `true` when the registered file could not be found on disk at last parse.
     /// The row shows a warning icon; all actions except Remove are disabled.
     var isMissing: Bool = false
@@ -53,7 +61,8 @@ struct ComposeProject: Identifiable, Hashable, Sendable {
         serviceNames: [String],
         serviceImages: [String: String],
         serviceContainerNames: [String: String] = [:],
-        serviceDependencies: [String: [String]] = [:]
+        serviceDependencies: [String: [String]] = [:],
+        serviceProfiles: [String: [String]] = [:]
     ) {
         self.id = id
         self.fileURL = fileURL
@@ -63,6 +72,36 @@ struct ComposeProject: Identifiable, Hashable, Sendable {
         self.serviceImages = serviceImages
         self.serviceContainerNames = serviceContainerNames
         self.serviceDependencies = serviceDependencies
+        self.serviceProfiles = serviceProfiles
+    }
+
+    /// Every profile any service declares, sorted.
+    var profiles: [String] {
+        Set(serviceProfiles.values.flatMap { $0 }).sorted()
+    }
+
+    /// Whether `service` runs with the active profiles: it has no profiles, or one
+    /// of them is active.
+    func isEnabled(_ service: String) -> Bool {
+        let profiles = serviceProfiles[service] ?? []
+        return profiles.isEmpty || profiles.contains(where: activeProfiles.contains)
+    }
+
+    /// The services a whole-project Up or Pull acts on, in declaration order.
+    var enabledServiceNames: [String] {
+        serviceNames.filter(isEnabled)
+    }
+
+    /// The profiles to pass for a command on `services` (all enabled ones when
+    /// empty): the active profiles, plus the profiles of any service named
+    /// explicitly, so starting one profiled service doesn't need its profile on.
+    func profileArguments(for services: [String]) -> [String] {
+        var profiles = activeProfiles
+        for service in services where !isEnabled(service) {
+            profiles.append(contentsOf: serviceProfiles[service] ?? [])
+        }
+        var seen: Set<String> = []
+        return profiles.filter { seen.insert($0).inserted }.flatMap { ["--profile", $0] }
     }
 }
 

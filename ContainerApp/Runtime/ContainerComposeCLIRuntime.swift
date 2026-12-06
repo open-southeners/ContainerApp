@@ -156,7 +156,7 @@ extension String {
 // MARK: - ContainerComposeCLIRuntime
 
 /// A `ComposeRuntime` implementation that shells out to the `container-compose`
-/// CLI (0.12.0+).  All interaction is non-interactive: `ProcessRunner` sets
+/// CLI (0.12.0+; `pull` and `--profile` need 1.3.0).  All interaction is non-interactive: `ProcessRunner` sets
 /// `/dev/null` as stdin so prompts fail immediately rather than hanging.
 ///
 /// Binary discovery order (first hit wins, result cached per UserDefaults key):
@@ -341,8 +341,8 @@ final class ContainerComposeCLIRuntime: ComposeRuntime {
     /// Builds the common argument prefix: `["-f", "<filename>"]`.
     /// The process cwd is always set to the compose file's parent directory so
     /// that the project name is derived from the folder (not the filename).
-    private func fileArguments(for project: ComposeProject) -> [String] {
-        ["-f", project.fileURL.lastPathComponent]
+    private func fileArguments(for project: ComposeProject, services: [String]) -> [String] {
+        ["-f", project.fileURL.lastPathComponent] + project.profileArguments(for: services)
     }
 
     private func projectCWD(for project: ComposeProject) -> URL {
@@ -359,7 +359,7 @@ final class ContainerComposeCLIRuntime: ComposeRuntime {
         noCache: Bool,
         progress: @escaping ComposeProgressHandler
     ) async throws -> String {
-        var args = fileArguments(for: project)
+        var args = fileArguments(for: project, services: services)
         args.append("up")
         args.append("-d")
         if rebuild { args.append("-b") }
@@ -379,9 +379,25 @@ final class ContainerComposeCLIRuntime: ComposeRuntime {
         noCache: Bool,
         progress: @escaping ComposeProgressHandler
     ) async throws -> String {
-        var args = fileArguments(for: project)
+        var args = fileArguments(for: project, services: services)
         args.append("build")
         if noCache { args.append("--no-cache") }
+        args.append(contentsOf: services)
+        return try await runChecked(
+            args,
+            currentDirectoryURL: projectCWD(for: project),
+            progress: progress
+        )
+    }
+
+    /// `container-compose pull [services…]`
+    func pull(
+        project: ComposeProject,
+        services: [String],
+        progress: @escaping ComposeProgressHandler
+    ) async throws -> String {
+        var args = fileArguments(for: project, services: services)
+        args.append("pull")
         args.append(contentsOf: services)
         return try await runChecked(
             args,

@@ -79,6 +79,19 @@ struct ComposeProjectDetailPanel: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(isBusy || project.isMissing)
+
+                Button {
+                    model.pullProject(project)
+                } label: {
+                    Label("Pull", systemImage: "arrow.down.circle")
+                }
+                .buttonStyle(.borderless)
+                .help("Pull the images of the project's services")
+                .disabled(isBusy || project.isMissing)
+
+                if !project.profiles.isEmpty {
+                    profilesMenu
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -96,6 +109,30 @@ struct ComposeProjectDetailPanel: View {
                 lastOutputSection(model: model)
             }
         }
+    }
+
+    // MARK: Profiles
+
+    /// Turns the compose file's profiles on and off. Services with profiles only run
+    /// when one of them is on.
+    private var profilesMenu: some View {
+        Menu {
+            ForEach(project.profiles, id: \.self) { profile in
+                Toggle(profile, isOn: Binding(
+                    get: { project.activeProfiles.contains(profile) },
+                    set: { model.setProfile(profile, active: $0, in: project) }
+                ))
+            }
+        } label: {
+            Label(
+                project.activeProfiles.isEmpty ? "Profiles" : "Profiles: \(project.activeProfiles.joined(separator: ", "))",
+                systemImage: "switch.2"
+            )
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Services with profiles only start when one of their profiles is on")
+        .disabled(isBusy || project.isMissing)
     }
 
     // MARK: Services table
@@ -131,6 +168,11 @@ struct ComposeProjectDetailPanel: View {
                         }
                         .disabled(isBusy)
 
+                        Button("Pull") {
+                            model.pullService(status.serviceName, in: project)
+                        }
+                        .disabled(isBusy || status.image == nil)
+
                         // "Show Container" is only available when a matching container exists.
                         if let container = model.containers.first(where: { $0.id == status.id }) {
                             Divider()
@@ -153,8 +195,20 @@ struct ComposeProjectDetailPanel: View {
 
             // Service name + container id
             VStack(alignment: .leading, spacing: 2) {
-                Text(status.serviceName)
-                    .fontWeight(.medium)
+                HStack(spacing: 6) {
+                    Text(status.serviceName)
+                        .fontWeight(.medium)
+                    ForEach(project.serviceProfiles[status.serviceName] ?? [], id: \.self) { profile in
+                        Text(profile)
+                            .font(.caption2)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(.quaternary, in: Capsule())
+                            .help(project.isEnabled(status.serviceName)
+                                ? "Profile \(profile)"
+                                : "Starts only when one of its profiles is on")
+                    }
+                }
                 Text(status.id)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -178,6 +232,7 @@ struct ComposeProjectDetailPanel: View {
             // State text
             stateLabel(for: status.state)
         }
+        .opacity(project.isEnabled(status.serviceName) || status.state == .running ? 1 : 0.55)
     }
 
     @ViewBuilder

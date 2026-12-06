@@ -37,6 +37,9 @@ NOTICE_NAMES = ("NOTICE", "NOTICE.txt", "NOTICE.md", "NOTICES.txt")
 # only its LICENSE (not COPYING) is reproduced.
 LICENSE_OVERRIDES = {"zstd": "LICENSE"}
 
+# Linked only into the test bundle (view snapshot tests), never shipped with the app.
+TEST_ONLY = {"swift-snapshot-testing", "swift-custom-dump", "swift-issue-reporting", "swift-syntax"}
+
 
 def checkouts_dir() -> Path:
     """The SourcePackages/checkouts folder: `$SOURCE_PACKAGES_DIR/checkouts` when set (CI
@@ -158,6 +161,8 @@ def main() -> None:
 
     for pin in sorted(pins, key=lambda p: p["identity"]):
         identity = pin["identity"]
+        if identity in TEST_ONLY:
+            continue
         state = pin["state"]
         version = state.get("version") or state.get("revision", "")[:12]
         location = pin["location"].removesuffix(".git")

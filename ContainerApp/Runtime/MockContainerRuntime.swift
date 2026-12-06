@@ -68,6 +68,19 @@ actor MockStore {
         images.removeAll { $0.reference == reference }
     }
 
+    /// Adds `image`, replacing one with the same reference.
+    func addImage(_ image: ImageSummary) {
+        images.removeAll { $0.reference == image.reference }
+        images.append(image)
+    }
+
+    /// What `saveImages` "wrote", by file, so `loadImages` can read it back.
+    var savedArchives: [URL: [String]] = [:]
+
+    func recordArchive(_ references: [String], at url: URL) {
+        savedArchives[url] = references
+    }
+
     /// Removes untagged images that no container uses and returns the bytes reclaimed.
     func pruneImages(containerRefs: Set<String>) -> Int64 {
         var reclaimedBytes: Int64 = 0
@@ -663,6 +676,16 @@ final class MockContainerRuntime: ContainerRuntime {
             return PrunePreview(kind: kind, candidates: await networkCandidates(deleting: []))
         case .danglingImages:
             return PrunePreview(kind: kind, candidates: imageCandidates)
+        case .unusedImages:
+            let unused = await store.listImages()
+                .filter { !containerRefs.contains($0.reference) }
+                .map {
+                    PruneCandidate(
+                        id: $0.reference, category: .images, name: $0.displayName,
+                        detail: $0.digestShort, sizeBytes: $0.sizeBytes
+                    )
+                }
+            return PrunePreview(kind: kind, candidates: unused)
         case .everything:
             let deleting = Set(stopped.map(\.id))
             let volumes = await volumeCandidates(deleting: deleting)
@@ -824,6 +847,100 @@ final class MockContainerRuntime: ContainerRuntime {
         let containers = await store.list()
         let containerRefs = Set(containers.compactMap { $0.imageReference })
         return await store.pruneImages(containerRefs: containerRefs)
+    }
+
+    /// Adds the image with a made-up digest after a few progress steps. A reference
+    /// containing "missing" fails as unknown to the registry.
+    func pullImage(reference: String, progress: @escaping ImageProgressHandler) async throws -> String {
+        let normalized = Self.normalizedReference(reference)
+        guard !reference.contains("missing") else { throw ContainerRuntimeError.notFound(id: reference) }
+        var state = ImageTransferProgress()
+        state.apply([.description("Fetching image"), .setTotalSize(48_000_000)])
+        for step in 1...4 {
+            try await Task.sleep(for: .milliseconds(150))
+            state.apply([.setSize(Int64(step) * 12_000_000)])
+            progress(state)
+        }
+        state.apply([.description("Unpacking image"), .setTotalItems(3), .setItems(3)])
+        progress(state)
+        await store.addImage(Self.image(reference: normalized, sizeBytes: 48_000_000))
+        return normalized
+    }
+
+    func tagImage(reference: String, as newReference: String) async throws -> String {
+        try await Task.sleep(for: .milliseconds(150))
+        guard let image = await store.listImages().first(where: { $0.reference == reference }) else {
+            throw ContainerRuntimeError.notFound(id: reference)
+        }
+        let target = Self.normalizedReference(newReference)
+        await store.addImage(Self.image(reference: target, sizeBytes: image.sizeBytes, digest: image.digestShort))
+        return target
+    }
+
+    func pushImage(reference: String, progress: @escaping ImageProgressHandler) async throws {
+        guard await store.listImages().contains(where: { $0.reference == reference }) else {
+            throw ContainerRuntimeError.notFound(id: reference)
+        }
+        var state = ImageTransferProgress()
+        state.apply([.description("Pushing image"), .setTotalItems(4)])
+        for step in 1...4 {
+            try await Task.sleep(for: .milliseconds(150))
+            state.apply([.setItems(step)])
+            progress(state)
+        }
+    }
+
+    /// Records the archive instead of writing one: demo mode has no real image data.
+    func saveImages(references: [String], to url: URL) async throws {
+        try await Task.sleep(for: .milliseconds(200))
+        let known = Set(await store.listImages().map(\.reference))
+        if let missing = references.first(where: { !known.contains($0) }) {
+            throw ContainerRuntimeError.notFound(id: missing)
+        }
+        await store.recordArchive(references, at: url)
+    }
+
+    func loadImages(from url: URL, progress: @escaping ImageProgressHandler) async throws -> [String] {
+        try await Task.sleep(for: .milliseconds(200))
+        guard let references = await store.savedArchives[url] else {
+            throw ContainerRuntimeError.requestFailed(message: "\(url.lastPathComponent) isn't an image archive")
+        }
+        progress(ImageTransferProgress(step: "Unpacking image", totalItems: references.count))
+        for reference in references where !(await store.listImages().contains { $0.reference == reference }) {
+            await store.addImage(Self.image(reference: reference, sizeBytes: 10_000_000))
+        }
+        return references
+    }
+
+    /// `alpine` → `docker.io/library/alpine:latest`, roughly as the container system does.
+    nonisolated static func normalizedReference(_ reference: String) -> String {
+        var ref = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+        let firstComponent = ref.split(separator: "/").first.map(String.init) ?? ref
+        let hasRegistry = ref.contains("/") && (firstComponent.contains(".") || firstComponent.contains(":") || firstComponent == "localhost")
+        if !hasRegistry {
+            ref = (ref.contains("/") ? "docker.io/" : "docker.io/library/") + ref
+        }
+        let lastComponent = ref.split(separator: "/").last.map(String.init) ?? ref
+        if !lastComponent.contains(":"), !ref.contains("@") { ref += ":latest" }
+        return ref
+    }
+
+    private static func image(reference: String, sizeBytes: Int64?, digest: String? = nil) -> ImageSummary {
+        let digest = digest ?? String(repeating: String(format: "%08x", abs(reference.hashValue) % 0xFFFF_FFFF), count: 8)
+        let lastComponent = reference.split(separator: "/").last.map(String.init) ?? reference
+        let parts = lastComponent.split(separator: ":", maxSplits: 1).map(String.init)
+        var name = reference.replacingOccurrences(of: "docker.io/library/", with: "")
+        if let colon = name.lastIndex(of: ":"), !name[colon...].contains("/") { name = String(name[..<colon]) }
+        return ImageSummary(
+            id: reference,
+            reference: reference,
+            displayName: name,
+            tag: parts.count > 1 ? parts[1] : nil,
+            digestShort: String(digest.prefix(12)),
+            createdAt: Date(),
+            sizeBytes: sizeBytes,
+            architectures: ["arm64"]
+        )
     }
 
     // MARK: - Volume management

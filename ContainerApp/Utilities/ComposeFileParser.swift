@@ -26,6 +26,7 @@ private struct ServiceStub: Decodable {
     let image: String?
     let container_name: String?
     let depends_on: DependsOn?
+    let profiles: [String]?
 
     /// A `Decodable` sink that accepts any JSON/YAML value shape — object, string,
     /// bool, null, etc. — by simply not reading from the decoder at all.
@@ -137,6 +138,13 @@ enum ComposeFileParser {
             }
         }
 
+        var serviceProfiles: [String: [String]] = [:]
+        for (name, stubOpt) in servicesMap {
+            if let profiles = stubOpt?.profiles, !profiles.isEmpty {
+                serviceProfiles[name] = profiles
+            }
+        }
+
         return ComposeProject(
             id: fileURL.standardizedFileURL.path,
             fileURL: fileURL,
@@ -145,7 +153,8 @@ enum ComposeFileParser {
             serviceNames: serviceNames,
             serviceImages: serviceImages,
             serviceContainerNames: serviceContainerNames,
-            serviceDependencies: serviceDependencies
+            serviceDependencies: serviceDependencies,
+            serviceProfiles: serviceProfiles
         )
     }
 
@@ -286,6 +295,39 @@ enum ComposeFileParser {
         result.append(contentsOf: cycleNodes)
 
         return result
+    }
+
+    /// What stopping `service` alone must stop, in order: every service that depends
+    /// on it directly or through others (dependents before their dependencies, as
+    /// `stopOrder` sorts them), then `service` itself last.
+    ///
+    /// With `web → api → db`, stopping `db` gives `["web", "api", "db"]`. Cycles and
+    /// unknown names are handled as in `stopOrder`.
+    static func serviceStopOrder(
+        for service: String,
+        serviceNames: [String],
+        dependencies: [String: [String]]
+    ) -> [String] {
+        // Reverse edges: for each service, the services that depend on it directly.
+        var dependentsOf: [String: [String]] = [:]
+        for name in serviceNames {
+            for dependency in dependencies[name] ?? [] {
+                dependentsOf[dependency, default: []].append(name)
+            }
+        }
+
+        var affected: Set<String> = []
+        var pending = [service]
+        while let next = pending.popLast() {
+            for dependent in dependentsOf[next] ?? [] where affected.insert(dependent).inserted {
+                pending.append(dependent)
+            }
+        }
+        affected.remove(service)
+
+        let ordered = stopOrder(serviceNames: serviceNames, dependencies: dependencies)
+            .filter { affected.contains($0) }
+        return ordered + [service]
     }
 
     // MARK: Private helpers

@@ -25,6 +25,10 @@ packages:
   SwiftSystem:
     url: https://github.com/apple/swift-system.git
     from: 1.6.4
+  # Test target only: view snapshot tests. Not shipped, so not in ThirdPartyNotices.
+  SnapshotTesting:
+    url: https://github.com/pointfreeco/swift-snapshot-testing.git
+    from: 1.18.0
 
 targets:
   ContainerApp:
@@ -44,6 +48,8 @@ targets:
         product: ContainerResource
       - package: Container
         product: ContainerPersistence
+      - package: Container
+        product: TerminalProgress
       - package: SwiftSystem
         product: SystemPackage
     settings:
@@ -114,11 +120,15 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - path: ContainerAppTests
+        # Snapshot references are read from the source folder, not the bundle.
+        excludes:
+          - "__Snapshots__/**"
       - path: Fixtures
         buildPhase: resources
         type: folder
     dependencies:
       - target: ContainerApp
+      - package: SnapshotTesting
     settings:
       base:
         SWIFT_VERSION: "6.0"
@@ -143,6 +153,9 @@ schemes:
       config: Debug
     test:
       config: Debug
+      # Fixed so view snapshots format numbers and dates the same on every Mac.
+      language: en
+      region: US
       targets:
         - ContainerAppTests
     profile:

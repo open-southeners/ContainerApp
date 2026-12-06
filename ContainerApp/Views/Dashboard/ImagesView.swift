@@ -9,6 +9,8 @@ struct ImagesView: View {
 
     /// The image currently pending a delete confirmation.
     @State private var imageToDelete: ImageSummary?
+    /// The image the Tag sheet is naming.
+    @State private var imageToTag: ImageSummary?
 
     var body: some View {
         @Bindable var model = model
@@ -29,6 +31,8 @@ struct ImagesView: View {
                 }
 
                 PruneSummaryBanner()
+                ImageTransferBanner()
+                ImageResultBanner()
 
                 if model.images.isEmpty {
                     EmptyStateView(
@@ -104,6 +108,14 @@ struct ImagesView: View {
 
                             Divider()
 
+                            Button("Tag…") { imageToTag = image }
+                            Button("Push") { Task { await model.pushImage(image) } }
+                                .disabled(model.imageTransfer != nil)
+                            Button("Save…") { ImageArchivePanel.save([image], model: model) }
+                                .disabled(model.imageTransfer != nil)
+
+                            Divider()
+
                             Button("Delete…", role: .destructive) {
                                 imageToDelete = image
                             }
@@ -120,7 +132,7 @@ struct ImagesView: View {
             // MARK: Bottom pane — detail panel or hint
             Group {
                 if let selected = model.selectedImage {
-                    ImageDetailPanel(image: selected) { imageToDelete = selected }
+                    ImageDetailPanel(image: selected, onTag: { imageToTag = selected }) { imageToDelete = selected }
                 } else {
                     ContentUnavailableView(
                         "No Image Selected",
@@ -133,6 +145,9 @@ struct ImagesView: View {
         }
         .frame(width: geometry.size.width, height: geometry.size.height)
         } // GeometryReader
+        .sheet(item: $imageToTag) { image in
+            TagImageSheet(image: image)
+        }
         .confirmationDialog(deleteDialogTitle, isPresented: isShowingDeleteConfirmation, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 if let image = imageToDelete {

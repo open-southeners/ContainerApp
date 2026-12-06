@@ -3,8 +3,8 @@ import Foundation
 /// A UI-ready summary of a locally-available container image,
 /// derived from one element of `container image list --format json`.
 struct ImageSummary: Identifiable, Hashable, Sendable {
-    /// SHA-256 hex digest of the image index manifest (no `sha256:` prefix).
-    /// Stable table identity across refreshes.
+    /// Stable table identity across refreshes: the reference, because two tags of
+    /// one image share a digest.
     let id: String
 
     /// Fully-qualified reference as returned by the CLI, e.g.
@@ -20,11 +20,11 @@ struct ImageSummary: Identifiable, Hashable, Sendable {
     /// reference contains no tag (digest-only or name-only refs).
     let tag: String?
 
-    /// First 12 hex characters of `id` — shown in the UI where digest space is tight.
+    /// First 12 hex characters of the image index digest — shown where space is tight.
     let digestShort: String
 
     /// Parsed `configuration.creationDate`, or `nil` when absent or unparseable.
-    let createdAt: Date?
+    var createdAt: Date?
 
     /// Sum of `variants[].size` in bytes — the real on-disk image weight.
     /// `nil` when the element has no `variants` array.

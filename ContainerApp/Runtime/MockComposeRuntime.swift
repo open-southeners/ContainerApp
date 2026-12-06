@@ -54,7 +54,7 @@ final class MockComposeRuntime: ComposeRuntime {
         }
 
         // Determine which service names to bring up.
-        let serviceList = services.isEmpty ? project.serviceNames : services
+        let serviceList = services.isEmpty ? project.enabledServiceNames : services
 
         if let store = mockStore {
             for serviceName in serviceList {
@@ -101,8 +101,23 @@ final class MockComposeRuntime: ComposeRuntime {
         return "Build complete (mock)."
     }
 
+    /// Returns a canned pull line per service.
+    func pull(
+        project: ComposeProject,
+        services: [String],
+        progress: @escaping ComposeProgressHandler
+    ) async throws -> String {
+        let serviceList = services.isEmpty ? project.enabledServiceNames : services
+        try await Task.sleep(for: .milliseconds(300))
+        let lines = serviceList
+            .map { "Pulling \($0) (\(project.serviceImages[$0] ?? "no image"))..." }
+            .joined(separator: "\n")
+        progress(lines)
+        return lines.isEmpty ? "No services to pull." : lines
+    }
+
     /// Returns the mock version string — never nil (binary is always "present" in mock mode).
     func version() async -> String? {
-        return "container-compose version 0.12.0 (mock)"
+        return "container-compose version 1.3.0 (mock)"
     }
 }

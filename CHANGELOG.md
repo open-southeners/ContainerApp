@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Compose profiles**: a **Profiles** menu on a Compose project turns the compose file's profiles on and off (remembered per project). Services with profiles show them as tags and start only when one of their profiles is on; starting such a service on its own turns its profiles on for that command. Needs `container-compose` 1.3.0.
+- **Pull** for Compose projects and single services fetches their images without starting anything (`container-compose pull`, 1.3.0).
+- **Pull Image** on the Images page downloads an image by name (`nginx:latest`, `ghcr.io/owner/app:1.0`), with a progress bar while it fetches and unpacks.
+- **Tag**, **Push** and **Save** for an image, from its context menu or detail panel: give it another name, upload it to its registry (signing in with the credentials `container registry login` stored), or write it to a `.tar` archive. **Load Images** in the toolbar brings images back from such an archive.
+- **Prune Images** now offers **All Unused Images** besides dangling ones: every image no container uses, tagged or not, as `container image prune --all` does. The sheet lists each one with its size first.
+
+### Fixed
+
+- Stopping one Compose service now also stops every service that depends on it through others, not only the ones that depend on it directly: with `web → api → db`, stopping `db` stops `web` and `api` first.
+
 ## [1.6.0] - 2026-12-04
 
 ### Added

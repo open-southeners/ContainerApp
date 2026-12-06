@@ -10,6 +10,8 @@ enum PruneKind: Sendable, Hashable, Identifiable {
     case unusedNetworks
     /// Untagged images (`container image prune`).
     case danglingImages
+    /// Every image no container uses, tagged or not (`container image prune --all`).
+    case unusedImages
     /// Everything at once: stopped containers, then the volumes and networks only
     /// they used along with the unused ones, then dangling images.
     case everything

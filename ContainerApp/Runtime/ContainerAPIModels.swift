@@ -290,8 +290,10 @@ extension ImageResource {
             ? configuration.creationDate
             : nil
 
+        // The reference, not the digest, identifies the row: tagging an image gives the
+        // same digest a second name, and both rows must stay selectable.
         return ImageSummary(
-            id: id,
+            id: reference,
             reference: reference,
             displayName: strippedDisplayName(from: nameWithoutTag),
             tag: tag,

@@ -60,10 +60,11 @@ struct ImageAPIModelsTests {
         #expect(alpine.architectures.contains("arm64"))
         #expect(alpine.createdAt != nil)
 
-        // digestShort is first 12 chars of id (digest without the sha256: prefix)
-        #expect(alpine.digestShort == String(alpine.id.prefix(12)))
+        // The row id is the reference (two tags of one image share a digest);
+        // digestShort is the first 12 hex characters of the digest.
+        #expect(alpine.id == alpine.reference)
         #expect(alpine.digestShort.count == 12)
-        #expect(!alpine.id.hasPrefix("sha256:"))
+        #expect(alpine.digestShort.allSatisfy { $0.isHexDigit })
 
         // isInUse defaults to false (set by view model, not decoded)
         #expect(alpine.isInUse == false)

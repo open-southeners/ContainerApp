@@ -32,7 +32,7 @@ struct NetworkSummary: Identifiable, Hashable, Sendable {
     let ipv4Subnet: String
     let ipv4Gateway: String
     let ipv6Subnet: String?
-    let createdAt: Date?
+    var createdAt: Date?
     let labels: [String: String]
     /// The system's own network (`default`): it can't be deleted.
     let isBuiltin: Bool

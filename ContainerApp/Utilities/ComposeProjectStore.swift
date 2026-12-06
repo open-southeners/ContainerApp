@@ -15,6 +15,7 @@ final class ComposeProjectStore: @unchecked Sendable {
 
     private let defaults: UserDefaults
     private static let key = "composeProjectPaths"
+    private static let profilesKey = "composeActiveProfiles"
 
     // MARK: - Init
 
@@ -54,6 +55,28 @@ final class ComposeProjectStore: @unchecked Sendable {
     func remove(id: String) {
         let current = paths().filter { $0 != id }
         save(current)
+        setActiveProfiles([], for: id)
+    }
+
+    /// The profiles turned on for the project `id` (its compose file's path).
+    func activeProfiles(for id: String) -> [String] {
+        allActiveProfiles()[id] ?? []
+    }
+
+    /// Saves the profiles turned on for the project `id`; an empty list forgets it.
+    func setActiveProfiles(_ profiles: [String], for id: String) {
+        var all = allActiveProfiles()
+        all[id] = profiles.isEmpty ? nil : profiles
+        if let data = try? JSONEncoder().encode(all) {
+            defaults.set(data, forKey: Self.profilesKey)
+        }
+    }
+
+    private func allActiveProfiles() -> [String: [String]] {
+        guard let data = defaults.data(forKey: Self.profilesKey),
+              let decoded = try? JSONDecoder().decode([String: [String]].self, from: data)
+        else { return [:] }
+        return decoded
     }
 
     // MARK: - Private helpers
