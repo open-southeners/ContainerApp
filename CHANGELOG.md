@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-06
+
 ### Added
 
 - **Compose profiles**: a **Profiles** menu on a Compose project turns the compose file's profiles on and off (remembered per project). Services with profiles show them as tags and start only when one of their profiles is on; starting such a service on its own turns its profiles on for that command. Needs `container-compose` 1.3.0.
@@ -169,7 +171,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - XcodeGen `project.yml` as the sole source of truth for the Xcode project (`.xcodeproj` is gitignored).
 - App Sandbox disabled; `NSAppleEventsUsageDescription` declared for Terminal scripting.
 
-[Unreleased]: https://github.com/open-southeners/ContainerApp/compare/1.6.0...HEAD
+[Unreleased]: https://github.com/open-southeners/ContainerApp/compare/1.7.0...HEAD
+[1.7.0]: https://github.com/open-southeners/ContainerApp/compare/1.6.0...1.7.0
 [1.6.0]: https://github.com/open-southeners/ContainerApp/compare/1.5.1...1.6.0
 [1.5.1]: https://github.com/open-southeners/ContainerApp/compare/1.5.0...1.5.1
 [1.5.0]: https://github.com/open-southeners/ContainerApp/compare/1.4.0...1.5.0
