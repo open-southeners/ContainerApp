@@ -174,9 +174,15 @@ struct ViewSnapshotTests {
             backing: .buffered,
             defer: false
         )
+        // Programmatic windows default to releasing themselves on close, which ARC then
+        // releases again: a crash that can surface in a later test.
+        window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .aqua)
         window.contentView = hosting
-        defer { window.close() }
+        defer {
+            window.contentView = nil
+            window.close()
+        }
 
         // Let `.task`s load (inspect, prune preview: the mock waits ~200 ms per call)
         // and the layout settle.
