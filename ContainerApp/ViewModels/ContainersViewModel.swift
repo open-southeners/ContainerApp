@@ -168,6 +168,12 @@ final class ContainersViewModel {
     /// Transient result of the most recent prune, e.g. `"Deleted 2 containers and
     /// freed 4.6 GB"`.  Cleared when the user dismisses.
     var pruneSummary: String?
+    /// Why some dropped or opened items weren't added as Compose projects; shown
+    /// briefly over the dashboard. Nil when there's nothing to say.
+    var composeDropNotice: String?
+    /// Bumped by each `openComposeFiles(_:)`, so a slow one finishing after a newer
+    /// one is ignored.
+    private var composeDropGeneration = 0
     /// The pull, push or load running now, with its progress; nil when none is.
     var imageTransfer: ImageTransfer?
     /// Result of the last pull, tag, push, save or load, e.g. "Pulled nginx:latest".
@@ -1775,15 +1781,33 @@ final class ContainersViewModel {
         Task { await reloadComposeProjects() }
     }
 
-    /// Registers compose files dropped on the dashboard (already checked by
-    /// `ComposeDropResolver`), then shows the Compose page with the last one selected.
-    /// Files already registered are just selected.
+    /// Adds the compose files and project folders dropped on the dashboard window or
+    /// the Dock icon, or opened with Container from Finder: checks them with
+    /// `ComposeDropResolver` off the main actor, registers the valid ones and shows the
+    /// Compose page with the last one selected (one already registered is just
+    /// selected). Why anything else was skipped goes in `composeDropNotice`.
+    ///
+    /// - Returns: The underlying `Task`, for tests to await.
     @discardableResult
-    func addDroppedComposeProjects(_ urls: [URL]) -> Task<Void, Never>? {
-        guard let last = urls.last else { return nil }
-        urls.forEach(composeStore.add)
+    func openComposeFiles(_ urls: [URL]) -> Task<Void, Never>? {
+        let fileURLs = urls.filter(\.isFileURL)
+        guard !fileURLs.isEmpty else { return nil }
+        composeDropGeneration += 1
+        let generation = composeDropGeneration
         return Task {
-            await reloadComposeProjects()
+            // Reading and parsing can be slow on a network volume.
+            let outcome = await Task.detached(priority: .userInitiated) {
+                ComposeDropResolver.resolve(fileURLs)
+            }.value
+            outcome.accepted.forEach(composeStore.add)
+            if !outcome.accepted.isEmpty {
+                await reloadComposeProjects()
+            }
+            // A newer drop landed while this one was reading: its notice and
+            // selection win, but what this one found is still added.
+            guard generation == composeDropGeneration else { return }
+            composeDropNotice = ComposeDropResolver.message(for: outcome)
+            guard let last = outcome.accepted.last else { return }
             sidebarSelection = .compose
             selectedComposeProjectID = last.standardizedFileURL.path
         }

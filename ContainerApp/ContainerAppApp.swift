@@ -6,6 +6,8 @@ import SwiftUI
 struct ContainerAppApp: App {
     @State private var model: ContainersViewModel
     @State private var updater = AppUpdater()
+    /// Compose files and folders dropped on the Dock icon or opened from Finder.
+    private let openDocuments: OpenDocumentsHandler
 
     init() {
         let model: ContainersViewModel
@@ -41,6 +43,9 @@ struct ContainerAppApp: App {
             }
             model.stopNotifier = notifier
             model.startLivePolling()
+        }
+        openDocuments = OpenDocumentsHandler { [weak model] urls in
+            model?.openComposeFiles(urls)
         }
         _model = State(initialValue: model)
     }

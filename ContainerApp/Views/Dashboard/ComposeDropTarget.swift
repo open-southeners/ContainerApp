@@ -3,7 +3,8 @@ import SwiftUI
 
 extension View {
     /// Makes the view accept compose files and project folders dragged from Finder, which
-    /// register as Compose projects (see `ComposeDropResolver`).
+    /// register as Compose projects (see `ContainersViewModel.openComposeFiles(_:)`), and
+    /// shows why any item wasn't added.
     func composeFileDropTarget() -> some View {
         modifier(ComposeDropTargetModifier())
     }
@@ -13,16 +14,14 @@ private struct ComposeDropTargetModifier: ViewModifier {
     @Environment(ContainersViewModel.self) private var model
 
     @State private var isTargeted = false
-    @State private var rejection: String?
-    @State private var dismissTask: Task<Void, Never>?
-    /// Bumped as each drop lands, so a slow drop that finishes reading after a newer one
-    /// doesn't overwrite its result.
-    @State private var generation = 0
 
     func body(content: Content) -> some View {
         content
             .dropDestination(for: URL.self) { urls, _ in
-                handleDrop(urls)
+                guard model.openComposeFiles(urls) != nil else { return false }
+                // Accepting a drop doesn't bring the app forward the way a click does.
+                NSApp.activate()
+                return true
             } isTargeted: { targeted in
                 isTargeted = targeted
             }
@@ -32,44 +31,19 @@ private struct ComposeDropTargetModifier: ViewModifier {
                 }
             }
             .overlay(alignment: .bottom) {
-                if let rejection {
-                    ComposeDropRejectionBanner(message: rejection)
+                if let notice = model.composeDropNotice {
+                    ComposeDropRejectionBanner(message: notice)
                 }
             }
-            .animation(.easeInOut(duration: 0.15), value: isTargeted)
-            .animation(.easeInOut(duration: 0.2), value: rejection)
-    }
-
-    private func handleDrop(_ urls: [URL]) -> Bool {
-        let fileURLs = urls.filter(\.isFileURL)
-        guard !fileURLs.isEmpty else { return false }
-        generation += 1
-        let current = generation
-        Task {
-            // Reading and parsing can be slow on a network volume: keep it off the main actor.
-            let outcome = await Task.detached(priority: .userInitiated) {
-                ComposeDropResolver.resolve(fileURLs)
-            }.value
-            guard current == generation else { return }
-            if !outcome.accepted.isEmpty {
-                // Accepting a drop doesn't bring the app forward the way a click does.
-                NSApp.activate()
-                model.addDroppedComposeProjects(outcome.accepted)
+            .task(id: model.composeDropNotice) {
+                // Fades the notice out; a newer one restarts the wait.
+                guard model.composeDropNotice != nil else { return }
+                try? await Task.sleep(for: .seconds(4))
+                guard !Task.isCancelled else { return }
+                model.composeDropNotice = nil
             }
-            showRejection(ComposeDropResolver.message(for: outcome))
-        }
-        return true
-    }
-
-    private func showRejection(_ message: String?) {
-        dismissTask?.cancel()
-        rejection = message
-        guard message != nil else { return }
-        dismissTask = Task {
-            try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled else { return }
-            rejection = nil
-        }
+            .animation(.easeInOut(duration: 0.15), value: isTargeted)
+            .animation(.easeInOut(duration: 0.2), value: model.composeDropNotice)
     }
 }
 

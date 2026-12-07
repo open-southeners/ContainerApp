@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import ContainerApp
@@ -101,11 +102,7 @@ struct ComposeDropResolverTests {
 @Suite("Dropped compose projects in the view model")
 struct ComposeDropViewModelTests {
 
-    @Test("Dropped files are registered and the last one is shown")
-    func registersAndSelects() async throws {
-        let scratch = try ScratchFolder()
-        let first = try scratch.file("one/compose.yaml", composeYAML)
-        let second = try scratch.file("two/compose.yaml", composeYAML)
+    private func makeModel() throws -> (ContainersViewModel, ComposeProjectStore) {
         let suiteName = "ComposeDropViewModelTests-\(UUID())"
         let store = ComposeProjectStore(defaults: try #require(UserDefaults(suiteName: suiteName)))
         let model = ContainersViewModel(
@@ -113,17 +110,53 @@ struct ComposeDropViewModelTests {
             composeRuntime: MockComposeRuntime(),
             composeStore: store
         )
+        return (model, store)
+    }
 
-        await model.addDroppedComposeProjects([first, second])?.value
+    @Test("Dropped files are registered and the last one is shown")
+    func registersAndSelects() async throws {
+        let scratch = try ScratchFolder()
+        let first = try scratch.file("one/compose.yaml", composeYAML)
+        let second = try scratch.file("two/compose.yaml", composeYAML)
+        let (model, store) = try makeModel()
+
+        await model.openComposeFiles([first, scratch.url.appending(path: "two")])?.value
         #expect(store.paths() == [first.standardizedFileURL.path, second.standardizedFileURL.path])
         #expect(model.sidebarSelection == .compose)
         #expect(model.selectedComposeProjectID == second.standardizedFileURL.path)
         #expect(model.composeProjects.map(\.id).contains(second.standardizedFileURL.path))
+        #expect(model.composeDropNotice == nil)
 
         // Dropping a registered file again only selects it.
-        await model.addDroppedComposeProjects([first])?.value
+        await model.openComposeFiles([first])?.value
         #expect(store.paths().count == 2)
         #expect(model.selectedComposeProjectID == first.standardizedFileURL.path)
-        UserDefaults().removePersistentDomain(forName: suiteName)
+    }
+
+    @Test("A drop with nothing usable only leaves a notice")
+    func rejectedDrop() async throws {
+        let scratch = try ScratchFolder()
+        let dockerfile = try scratch.file("Dockerfile", "FROM alpine")
+        let (model, store) = try makeModel()
+
+        await model.openComposeFiles([dockerfile])?.value
+        #expect(store.paths().isEmpty)
+        #expect(model.sidebarSelection != .compose)
+        #expect(model.composeDropNotice?.contains("Dockerfile") == true)
+    }
+
+    @Test("Every file an open-documents event names is read")
+    func openDocumentsEvent() throws {
+        let urls = [URL(fileURLWithPath: "/tmp/a/compose.yaml"), URL(fileURLWithPath: "/tmp/b")]
+        let list = NSAppleEventDescriptor.list()
+        for (index, url) in urls.enumerated() {
+            list.insert(NSAppleEventDescriptor(fileURL: url), at: index + 1)
+        }
+        let event = NSAppleEventDescriptor(
+            eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEOpenDocuments),
+            targetDescriptor: nil, returnID: AEReturnID(kAutoGenerateReturnID),
+            transactionID: AETransactionID(kAnyTransactionID))
+        event.setParam(list, forKeyword: keyDirectObject)
+        #expect(OpenDocumentsHandler.fileURLs(in: event).map(\.path) == urls.map(\.path))
     }
 }
