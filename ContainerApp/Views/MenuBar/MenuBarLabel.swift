@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 /// The menu bar item: the app icon and, while the container system runs, the running
-/// container count, a CPU sparkline and the memory in use.
+/// container count, a CPU sparkline, and the memory and disk space in use.
 ///
 /// Menu bar labels only reliably draw one image and text, so the readout is rendered
 /// into a single template image; the menu bar tints it for light and dark like any
@@ -16,7 +16,8 @@ struct MenuBarLabel: View {
                 runningCount: model.runningContainers.count,
                 cpu: model.systemStatsHistory.cpuPercents,
                 cpuScale: model.systemStatsHistory.cpuScale,
-                memoryBytes: model.systemStatsHistory.memoryBytes
+                memoryBytes: model.systemStatsHistory.memoryBytes,
+                diskBytes: model.diskUsage.map { UInt64(clamping: $0.totalBytes) }
             ))
         } else {
             Image(nsImage: Self.icon)
@@ -35,7 +36,9 @@ struct MenuBarLabel: View {
     }
 
     @MainActor
-    static func render(runningCount: Int, cpu: [Double], cpuScale: Double, memoryBytes: UInt64) -> NSImage {
+    static func render(
+        runningCount: Int, cpu: [Double], cpuScale: Double, memoryBytes: UInt64, diskBytes: UInt64? = nil
+    ) -> NSImage {
         let content = HStack(spacing: 5) {
             Image(nsImage: icon)
             Text("\(runningCount)")
@@ -44,21 +47,38 @@ struct MenuBarLabel: View {
             Sparkline(values: cpu, maximum: cpuScale)
                 .stroke(.black, style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
                 .frame(width: 40, height: 14)
-            Text("RAM")
+            if let diskBytes {
+                // Two short lines, RAM over disk, to fit the menu bar's height.
+                Grid(alignment: .leading, horizontalSpacing: 3, verticalSpacing: 0) {
+                    GridRow {
+                        Text("RAM").font(.system(size: 7, weight: .semibold)).opacity(0.6)
+                        Text(StatsFormat.bytes(memoryBytes))
+                    }
+                    GridRow {
+                        Text("DISK").font(.system(size: 7, weight: .semibold)).opacity(0.6)
+                        Text(StatsFormat.diskBytes(diskBytes))
+                    }
+                }
                 .font(.system(size: 9, weight: .medium))
-                .opacity(0.6)
-            Text(StatsFormat.bytes(memoryBytes))
-                .font(.system(size: 12, weight: .medium))
                 .monospacedDigit()
+            } else {
+                Text("RAM")
+                    .font(.system(size: 9, weight: .medium))
+                    .opacity(0.6)
+                Text(StatsFormat.bytes(memoryBytes))
+                    .font(.system(size: 12, weight: .medium))
+                    .monospacedDigit()
+            }
         }
         .foregroundStyle(.black)
-        .frame(height: 18)
+        .frame(height: 22)
 
         let renderer = ImageRenderer(content: content)
         renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
         let image = renderer.nsImage ?? icon
         image.isTemplate = true
         image.accessibilityDescription = "\(runningCount) running, \(StatsFormat.bytes(memoryBytes)) memory"
+            + (diskBytes.map { ", \(StatsFormat.diskBytes($0)) disk" } ?? "")
         return image
     }
 }

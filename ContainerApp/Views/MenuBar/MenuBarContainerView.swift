@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The content of the menu bar popover, as stacked cards: the container system (status,
-/// combined CPU history, memory), running containers, stopped containers (collapsed),
+/// combined CPU history, memory, disk), running containers, stopped containers (collapsed),
 /// and a dock of app actions.
 struct MenuBarContainerView: View {
     @Environment(ContainersViewModel.self) private var model
@@ -73,6 +73,18 @@ struct MenuBarContainerView: View {
                         ? Double(history.memoryBytes) / Double(history.memoryLimitBytes) : 0,
                     color: StatsPalette.memory
                 )
+                if let disk = model.diskUsage {
+                    HStack {
+                        Text("Disk")
+                        Spacer()
+                        Text(StatsFormat.diskBytes(UInt64(clamping: disk.totalBytes)))
+                            .fontWeight(.medium)
+                            .monospacedDigit()
+                    }
+                    if let fraction = disk.volumeFraction {
+                        CapsuleBar(fraction: fraction, color: StatsPalette.disk)
+                    }
+                }
             case .stopped:
                 Text("The container system isn't running.")
                     .foregroundStyle(.secondary)
