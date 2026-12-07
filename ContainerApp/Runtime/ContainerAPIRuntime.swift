@@ -27,7 +27,12 @@ final class ContainerAPIRuntime: ContainerRuntime {
 
     // MARK: Stored properties
 
-    private let client = ContainerClient()
+    /// A new client, so a new XPC connection, for every use. A connection made once
+    /// stays invalid for good after `container system stop`/`start` re-registers the
+    /// apiserver with launchd, and every later call would read as "not running". The
+    /// connection closes when the client is released, as `ClientHealthCheck` and the
+    /// CLI (one process per command) do.
+    private var client: ContainerClient { ContainerClient() }
     private let systemCLI: ContainerSystemCLI
 
     // MARK: Init

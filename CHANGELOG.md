@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- After the container system was stopped and started again while Container stayed open, the app showed no containers and the menu bar kept switching between "0 running" and the plain icon until it was relaunched. It now reconnects on its own.
 - Removing the Docker aliases no longer joins the lines just before and after them in your shell's rc file when they weren't at the end of it.
 
 ## [1.7.0] - 2026-12-06
