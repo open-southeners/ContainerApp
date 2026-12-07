@@ -227,6 +227,9 @@ jobs:
           else
             ditto -c -k --keepParent "${APP_PATH}" "${ZIP_NAME}"
           fi
+          ARTIFACT_NAME="ContainerApp-app${VERSION:+-${VERSION}}"
+          echo "zip-name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+          echo "artifact-name=${ARTIFACT_NAME}" >> "$GITHUB_OUTPUT"
 
       # The appcast Sparkle reads (SUFeedURL is the latest release's appcast.xml), with
       # the zip's EdDSA signature. Prereleases get none: they never become "latest".
@@ -246,9 +249,6 @@ jobs:
           SIGNATURE="$(printf '%s' "${SPARKLE_PRIVATE_KEY}" \
             | build/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update --ed-key-file - -p "${ZIP_NAME}")"
           python3 scripts/make-appcast.py "${VERSION}" "${ZIP_NAME}" "${SIGNATURE}" appcast.xml
-          ARTIFACT_NAME="ContainerApp-app${VERSION:+-${VERSION}}"
-          echo "zip-name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
-          echo "artifact-name=${ARTIFACT_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Remove signing keychain
         if: always() && inputs.version != ''
