@@ -93,6 +93,35 @@ enum DockerCompatInstaller {
         contents.contains(beginMarker)
     }
 
+    /// What's in an rc file: no block, this version's block, or another one (an
+    /// older app's, or one edited by hand).
+    enum InstallState: Equatable {
+        case notInstalled
+        case current
+        case outdated
+    }
+
+    static func installState(in contents: String) -> InstallState {
+        guard let begin = contents.range(of: beginMarker),
+              let end = contents.range(of: endMarker, range: begin.upperBound..<contents.endIndex)
+        else { return isInstalled(in: contents) ? .outdated : .notInstalled }
+        let installed = contents[begin.upperBound..<end.lowerBound]
+            .trimmingCharacters(in: .newlines)
+        return installed == snippet ? .current : .outdated
+    }
+
+    /// Returns `contents` with an existing block replaced by this version's, where
+    /// it stands, so whatever the user put after it keeps running after it. Without
+    /// a block (or with a broken one) it behaves like `inserting(into:)`.
+    static func updating(in contents: String) -> String {
+        guard let begin = contents.range(of: beginMarker),
+              let end = contents.range(of: endMarker, range: begin.upperBound..<contents.endIndex)
+        else { return inserting(into: contents) }
+        var result = contents
+        result.replaceSubrange(begin.lowerBound..<end.upperBound, with: "\(beginMarker)\n\(snippet)\n\(endMarker)")
+        return result
+    }
+
     /// Returns `contents` with the managed block removed (no-op if absent).
     ///
     /// Also consumes the newline following `endMarker` and, when the block ends
@@ -174,6 +203,23 @@ enum DockerCompatInstaller {
             return false
         }
         return isInstalled(in: contents)
+    }
+
+    /// Reads `url` and reports whether the block is absent, current or outdated.
+    static func installState(at url: URL = DockerCompatInstaller.defaultRCURL()) -> InstallState {
+        guard let contents = try? String(contentsOf: url, encoding: .utf8) else {
+            return .notInstalled
+        }
+        return installState(in: contents)
+    }
+
+    /// Replaces an installed block with this version's, in place.
+    static func update(at url: URL = DockerCompatInstaller.defaultRCURL()) throws {
+        let existing = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        let updated = updating(in: existing)
+        guard updated != existing else { return }
+        try write(updated, to: url)
+        logger.info("Updated docker-compat block in \(url.path, privacy: .public)")
     }
 
     /// Installs (or refreshes) the managed block in `url`, creating the file if

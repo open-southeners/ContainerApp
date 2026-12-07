@@ -87,7 +87,7 @@ private struct SystemSettingsTab: View {
 /// real file state rather than cached UI state.
 private struct DockerCompatSection: View {
 
-    @State private var isInstalled = false
+    @State private var state = DockerCompatInstaller.InstallState.notInstalled
     @State private var errorMessage: String?
 
     /// The rc file being edited (`~/.zshrc` or `~/.bash_profile`), shown to the
@@ -100,8 +100,22 @@ private struct DockerCompatSection: View {
 
     var body: some View {
         Section {
-            Button(isInstalled ? "Remove Docker aliases" : "Install Docker aliases") {
-                toggle()
+            HStack {
+                if state == .outdated {
+                    Button("Update Docker aliases") {
+                        perform { try DockerCompatInstaller.update(at: rcURL) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                if state == .notInstalled {
+                    Button("Install Docker aliases") {
+                        perform { try DockerCompatInstaller.install(at: rcURL) }
+                    }
+                } else {
+                    Button("Remove Docker aliases") {
+                        perform { try DockerCompatInstaller.uninstall(at: rcURL) }
+                    }
+                }
             }
 
             if let errorMessage {
@@ -112,7 +126,16 @@ private struct DockerCompatSection: View {
                         .foregroundStyle(.orange)
                 }
                 .font(.footnote)
-            } else if isInstalled {
+            } else if state == .outdated {
+                Label {
+                    Text("The aliases in \(rcDisplayPath) are from an older version of Container. Update them to get the latest commands.")
+                        .foregroundStyle(.secondary)
+                } icon: {
+                    Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
+                        .foregroundStyle(.orange)
+                }
+                .font(.footnote)
+            } else if state == .current {
                 Label {
                     Text("Installed in \(rcDisplayPath). Restart your terminal (or run `source \(rcDisplayPath)`) to use it.")
                         .foregroundStyle(.secondary)
@@ -132,17 +155,13 @@ private struct DockerCompatSection: View {
     }
 
     private func refreshStatus() {
-        isInstalled = DockerCompatInstaller.status(at: rcURL)
+        state = DockerCompatInstaller.installState(at: rcURL)
     }
 
-    private func toggle() {
+    private func perform(_ action: () throws -> Void) {
         errorMessage = nil
         do {
-            if isInstalled {
-                try DockerCompatInstaller.uninstall(at: rcURL)
-            } else {
-                try DockerCompatInstaller.install(at: rcURL)
-            }
+            try action()
             refreshStatus()
         } catch {
             errorMessage = "Could not update \(rcDisplayPath): \(error.localizedDescription)"

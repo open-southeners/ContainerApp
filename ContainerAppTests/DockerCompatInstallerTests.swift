@@ -35,6 +35,26 @@ struct DockerCompatInstallerPureTests {
         #expect(occurrences == 1)
     }
 
+    @Test("Install state tells a missing, current and outdated block apart")
+    func installState() {
+        let old = "# rc\n\(DockerCompatInstaller.beginMarker)\ndocker() { command container \"$@\"; }\n\(DockerCompatInstaller.endMarker)\n"
+        #expect(DockerCompatInstaller.installState(in: "# rc\n") == .notInstalled)
+        #expect(DockerCompatInstaller.installState(in: DockerCompatInstaller.inserting(into: "# rc\n")) == .current)
+        #expect(DockerCompatInstaller.installState(in: old) == .outdated)
+        #expect(DockerCompatInstaller.installState(in: DockerCompatInstaller.beginMarker) == .outdated)
+    }
+
+    @Test("Update replaces an old block where it stands and keeps the rest")
+    func updateInPlace() {
+        let old = "export A=1\n\(DockerCompatInstaller.beginMarker)\nold\n\(DockerCompatInstaller.endMarker)\nexport B=2\n"
+        let result = DockerCompatInstaller.updating(in: old)
+        #expect(result == "export A=1\n\(DockerCompatInstaller.block)export B=2\n")
+        #expect(DockerCompatInstaller.installState(in: result) == .current)
+        #expect(DockerCompatInstaller.updating(in: result) == result)
+        // Removing after an update still restores the surroundings.
+        #expect(DockerCompatInstaller.removing(from: result) == "export A=1\nexport B=2\n")
+    }
+
     @Test("Removing a block from the middle keeps the lines around it apart")
     func removeFromMiddle() {
         let contents = "export A=1\n\(DockerCompatInstaller.block)export B=2\n"
