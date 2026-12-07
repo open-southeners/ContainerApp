@@ -112,3 +112,68 @@ struct StopNoticeTests {
         ])
     }
 }
+
+@MainActor
+private final class RecordingNotifier: StopNotifying {
+    var isEnabled = true
+    var posted: [StopNotice] = []
+    func post(_ notices: [StopNotice]) { posted += notices }
+}
+
+@Suite("Unexpected stops through the view model")
+@MainActor
+struct StopNotificationViewModelTests {
+
+    private func makeModel() -> (ContainersViewModel, MockContainerRuntime, RecordingNotifier) {
+        let runtime = MockContainerRuntime()
+        let model = ContainersViewModel(
+            runtime: runtime,
+            composeRuntime: MockComposeRuntime(containerRuntime: runtime),
+            composeStore: ComposeProjectStore(defaults: UserDefaults(suiteName: "StopNotificationTests-\(UUID())")!)
+        )
+        let notifier = RecordingNotifier()
+        model.stopNotifier = notifier
+        return (model, runtime, notifier)
+    }
+
+    @Test("A container stopped outside the app is reported; one the app stops isn't")
+    func reportsOnlyOutsideStops() async throws {
+        let (model, runtime, notifier) = makeModel()
+        await model.pollLive()
+        let running = model.runningContainers
+        try #require(running.count >= 2)
+
+        await model.stop(running[0])
+        await model.pollLive()
+        await model.stopNoticeTask?.value
+        #expect(notifier.posted.isEmpty)
+
+        try await runtime.stop(id: running[1].id)
+        await model.pollLive()
+        await model.stopNoticeTask?.value
+        #expect(notifier.posted.map(\.containerID) == [running[1].id])
+        #expect(notifier.posted.first?.body.isEmpty == false)
+    }
+
+    @Test("Nothing is posted while the setting is off")
+    func respectsSetting() async throws {
+        let (model, runtime, notifier) = makeModel()
+        notifier.isEnabled = false
+        await model.pollLive()
+        let id = try #require(model.runningContainers.first?.id)
+        try await runtime.stop(id: id)
+        await model.pollLive()
+        await model.stopNoticeTask?.value
+        #expect(notifier.posted.isEmpty)
+    }
+
+    @Test("A notification link opens the container on the Logs tab")
+    func openLogsLink() throws {
+        let (model, _, _) = makeModel()
+        model.open(try #require(URL(string: "container-app://container/web?tab=logs")))
+        #expect(model.selectedContainerID == "web")
+        #expect(model.detailTab == .logs)
+        model.open(try #require(URL(string: "container-app://container/web")))
+        #expect(model.detailTab == .overview)
+    }
+}

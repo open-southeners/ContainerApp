@@ -33,6 +33,13 @@ struct ContainerAppApp: App {
         // Keeps the menu bar readout and the stats graphs live with no window open.
         // Not while hosting unit tests, which build their own view models.
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            // Set up before launch finishes, so a click on a notice that launched the
+            // app still reaches it.
+            let notifier = StopNotifier()
+            notifier.onStart = { [weak model] id in
+                Task { await model?.start(id: id) }
+            }
+            model.stopNotifier = notifier
             model.startLivePolling()
         }
         _model = State(initialValue: model)

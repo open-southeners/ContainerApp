@@ -260,6 +260,16 @@ final class ContainersViewModel {
     static let livePollInterval: Duration = .seconds(2)
     private var livePollTask: Task<Void, Never>?
 
+    // MARK: Unexpected stops
+
+    /// Compares each live poll with the last to find containers that stopped without
+    /// the app asking.
+    @ObservationIgnored private var stopWatcher = ContainerStopWatcher()
+    /// Posts the notices; nil (as in tests) posts nothing.
+    @ObservationIgnored var stopNotifier: (any StopNotifying)?
+    /// The last notice being prepared (log lines read, then posted); tests await it.
+    @ObservationIgnored private(set) var stopNoticeTask: Task<Void, Never>?
+
     init(
         runtime: some ContainerRuntime,
         composeRuntime: some ComposeRuntime = ContainerComposeCLIRuntime(),
@@ -527,6 +537,7 @@ final class ContainersViewModel {
         let status = (try? await runtime.systemStatus()) ?? .unknown("Status unavailable")
         if status != systemStatus { systemStatus = status }
         guard status == .running else {
+            noticeUnexpectedStop(stopWatcher.observe(system: status, containers: nil))
             if !statsHistory.isEmpty { statsHistory = [:] }
             systemStatsHistory.reset()
             publishWidgetSnapshot()
@@ -539,9 +550,38 @@ final class ContainersViewModel {
               let freshStats = try? await fetchedStats else { return }
 
         containers = freshContainers
+        // Compose commands may stop or recreate their project's containers.
+        for project in composeProjects where busyComposeProjects.contains(project.id) {
+            stopWatcher.expectStop(of: Self.serviceStatuses(for: project, containers: []).map(\.id))
+        }
+        noticeUnexpectedStop(stopWatcher.observe(system: .running, containers: freshContainers))
         mergeStats(freshStats)
         recordHistory(at: Date())
         publishWidgetSnapshot()
+    }
+
+    /// Posts a notice for `stop` when the user turned them on, with the last few log
+    /// lines of each container named on its own (the runtime keeps no exit code).
+    private func noticeUnexpectedStop(_ stop: UnexpectedStop?) {
+        guard let stop, let notifier = stopNotifier, notifier.isEnabled else { return }
+        stopNoticeTask = Task {
+            var tails: [String: [String]] = [:]
+            if case .containers(let ids) = stop, ids.count <= 2 {
+                for id in ids {
+                    // A removed (--rm) container has no log left to read.
+                    if let chunk = try? await runtime.readLog(id: id, source: .output, after: nil, tail: 3) {
+                        tails[id] = chunk.lines + [chunk.partialLine].compactMap { $0 }
+                    }
+                }
+            }
+            notifier.post(StopNotice.notices(for: stop, logTails: tails))
+        }
+    }
+
+    /// Starts the container with `id`, if it's still listed (a notice's Start button).
+    func start(id: String) async {
+        guard let container = containers.first(where: { $0.id == id }) else { return }
+        await start(container)
     }
 
     // MARK: Widgets
@@ -1000,6 +1040,7 @@ final class ContainersViewModel {
     }
 
     func stop(_ container: ContainerSummary) async {
+        stopWatcher.expectStop(of: [container.id])
         do {
             try await runtime.stop(id: container.id)
             errorMessage = nil
@@ -1010,6 +1051,7 @@ final class ContainersViewModel {
     }
 
     func kill(_ container: ContainerSummary) async {
+        stopWatcher.expectStop(of: [container.id])
         do {
             try await runtime.kill(id: container.id)
             errorMessage = nil
@@ -1020,6 +1062,7 @@ final class ContainersViewModel {
     }
 
     func delete(_ container: ContainerSummary) async {
+        stopWatcher.expectStop(of: [container.id])
         do {
             try await runtime.delete(id: container.id)
             if selectedContainerID == container.id {
@@ -1134,6 +1177,7 @@ final class ContainersViewModel {
     func restartSystem() async {
         isLoading = true
         defer { isLoading = false }
+        stopWatcher.expectSystemStop()
         do {
             try await runtime.stopSystem()
             try await runtime.startSystem()
@@ -1146,6 +1190,7 @@ final class ContainersViewModel {
     }
 
     func stopSystem() async {
+        stopWatcher.expectSystemStop()
         do {
             try await runtime.stopSystem()
             errorMessage = nil
@@ -1482,14 +1527,18 @@ final class ContainersViewModel {
         selectedContainerID = id
     }
 
-    /// Opens what a widget's link points to: `container-app://container/<id>` selects
-    /// that container; `container-app://dashboard` just shows the dashboard.
+    /// Opens what a widget's or notification's link points to:
+    /// `container-app://container/<id>` selects that container (on the detail tab
+    /// named by `?tab=`, e.g. `logs`); `container-app://dashboard` just shows the
+    /// dashboard.
     func open(_ url: URL) {
         guard url.scheme == WidgetShared.urlScheme, url.host() == "container" else { return }
         let id = url.path(percentEncoded: false).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard !id.isEmpty else { return }
         showContainer(id: id)
-        detailTab = .overview
+        let tab = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first { $0.name == "tab" }?.value
+        detailTab = tab.flatMap(ContainerDetailTab.init(rawValue:)) ?? .overview
     }
 
     // MARK: Compose actions
@@ -1671,6 +1720,7 @@ final class ContainersViewModel {
             return Task {}
         }
         busyComposeProjects.insert(project.id)
+        stopWatcher.expectStop(of: Self.serviceStatuses(for: project, containers: []).map(\.id))
         lastComposeOutput = ""
         return Task {
             do {
@@ -1682,10 +1732,12 @@ final class ContainersViewModel {
                 }
                 lastComposeOutput = output.trimmingCharacters(in: .whitespacesAndNewlines)
                 errorMessage = nil
+                stopWatcher.expectStop(of: Self.serviceStatuses(for: project, containers: []).map(\.id))
                 busyComposeProjects.remove(project.id)
                 await refresh(quiet: true)
             } catch {
                 // Refresh first so container state is fresh before setting errorMessage.
+                stopWatcher.expectStop(of: Self.serviceStatuses(for: project, containers: []).map(\.id))
                 busyComposeProjects.remove(project.id)
                 await refresh(quiet: true)
                 // Surface the CLI stderr in the detail panel when available.
