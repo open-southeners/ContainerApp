@@ -244,6 +244,14 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   recorded by the live poll, never by `refresh`, so columns stay evenly spaced. Rates come
   from deltas of the raw cumulative counters; CPU in the history is divided by the
   container's allocated `cpus` (0–100), unlike the table's per-core `cpuText`.
+- **Stop notifications** — `ContainerStopWatcher` (pure) compares each live poll's running ids
+  with the last: running → stopped or gone is an unexpected stop unless the app stopped, killed or
+  deleted it, stopped the system, or ran a Compose command on its project in the last 120 s
+  (`expectStop`/`expectSystemStop`, called before the runtime call). The apiserver keeps no exit
+  code or stop time, so terminal stops count too. `StopNotifier` posts `StopNotice`s (with the
+  last 3 log lines) through `UNUserNotificationCenter`, only when the Settings toggle
+  (`notifyUnexpectedStops`) is on; its buttons open `container-app://container/<id>?tab=logs`
+  or start the container. Not created while hosting tests.
 - **Menu bar label** — `MenuBarLabel` renders the icon, count, sparkline and RAM into one
   template `NSImage` with `ImageRenderer`, because `MenuBarExtra` labels only reliably draw
   a single image and text.

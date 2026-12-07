@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Automatic updates**: Container checks for new versions and offers to install them, with the release notes, from **Check for Updates…** in the app menu or on its own once a day. Settings → General → **Updates** turns automatic checks off and shows when it last looked. Every download is verified against the project's signing key before it's installed. Versions before this one still update through Homebrew or a manual download.
+- **Stop notifications**: turn on Settings → General → **Notify when a container stops unexpectedly** to get a notification when a running container stops and Container didn't stop it, with its last log lines, a **Show Logs** button that opens them in the dashboard, and **Start** to bring it back. Three or more stopping at once arrive as one notification, a container that keeps dying is reported at most every five minutes, and the container system stopping with containers running is reported once. The runtime doesn't record why a container stopped, so stops made from a terminal (`container stop`, `container-compose down`) are reported too. Off by default.
 
 ### Changed
 

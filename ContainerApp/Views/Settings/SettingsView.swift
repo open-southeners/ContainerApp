@@ -58,6 +58,8 @@ private struct GeneralSettingsTab: View {
 
             DockerCompatSection()
 
+            StopNotificationsSection()
+
             UpdatesSection()
 
             LicensesSection()
@@ -165,6 +167,51 @@ private struct DockerCompatSection: View {
             refreshStatus()
         } catch {
             errorMessage = "Could not update \(rcDisplayPath): \(error.localizedDescription)"
+        }
+    }
+}
+
+// MARK: - Notifications section
+
+/// The toggle for notices about containers that stop unexpectedly. Turning it on asks
+/// macOS for permission; when that's refused the toggle goes back off and points to
+/// System Settings.
+private struct StopNotificationsSection: View {
+    @AppStorage(StopNotifier.enabledKey) private var isEnabled = false
+    @State private var isDenied = false
+
+    var body: some View {
+        Section {
+            Toggle("Notify when a container stops unexpectedly", isOn: Binding(
+                get: { isEnabled },
+                set: { newValue in
+                    guard newValue else { isEnabled = false; return }
+                    Task {
+                        let granted = await StopNotifier.requestAuthorization()
+                        isDenied = !granted
+                        isEnabled = granted
+                    }
+                }
+            ))
+            if isDenied {
+                LabeledContent {
+                    Button("Open System Settings") {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                } label: {
+                    Label("Notifications are turned off for Container in System Settings.",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .font(.footnote)
+                }
+            }
+        } header: {
+            Text("Notifications")
+        } footer: {
+            Text("Tells you when a running container stops and Container didn't stop it, with its last log lines. Stops made from a terminal (`container stop`, `container-compose down`) look the same and are reported too.")
+                .foregroundStyle(.secondary)
         }
     }
 }
