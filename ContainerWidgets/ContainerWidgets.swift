@@ -297,16 +297,26 @@ struct OverviewWidgetView: View {
     private func systemCard(_ snapshot: WidgetSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Label("Container system", systemImage: "server.rack")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                SystemStatusLabel(system: snapshot.system)
+                if snapshot.system == .running {
+                    Label("CPU", systemImage: "cpu")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(StatsFormat.percent(snapshot.cpuPercent))
+                        .font(.caption)
+                        .fontWeight(.medium)
+                        .monospacedDigit()
+                } else {
+                    Label("Container system", systemImage: "server.rack")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    SystemStatusLabel(system: snapshot.system)
+                }
             }
             if snapshot.system == .running {
                 FittedDotMatrix(values: snapshot.cpuHistory, rows: 6)
                     .padding(.top, 2)
-                ValueRow(title: "CPU, all containers", value: StatsFormat.percent(snapshot.cpuPercent))
                 ValueRow(title: "Memory", value: StatsFormat.bytes(snapshot.memoryBytes))
                 CapsuleBar(fraction: snapshot.memoryFraction, color: StatsPalette.memory)
             } else {

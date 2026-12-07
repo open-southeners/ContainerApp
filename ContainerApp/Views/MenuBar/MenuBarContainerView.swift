@@ -37,10 +37,21 @@ struct MenuBarContainerView: View {
     // MARK: System
 
     private var systemCard: some View {
-        StatCard(title: "Container system", systemImage: "server.rack") {
-            Label(model.systemStatus.displayName, systemImage: statusImage)
-                .font(.caption)
-                .foregroundStyle(statusColor)
+        let running = model.systemStatus == .running
+        return StatCard(
+            title: running ? "CPU" : "Container system",
+            systemImage: running ? "cpu" : "server.rack"
+        ) {
+            if running {
+                Text(StatsFormat.percent(model.systemStatsHistory.latestCPUPercent))
+                    .font(.caption)
+                    .fontWeight(.medium)
+                    .monospacedDigit()
+            } else {
+                Label(model.systemStatus.displayName, systemImage: statusImage)
+                    .font(.caption)
+                    .foregroundStyle(statusColor)
+            }
         } content: {
             switch model.systemStatus {
             case .running:
@@ -50,13 +61,6 @@ struct MenuBarContainerView: View {
                     columns: SystemStatsHistory.capacity, color: StatsPalette.cpu
                 )
                 .padding(.top, 2)
-                HStack {
-                    Text("CPU, all containers")
-                    Spacer()
-                    Text(StatsFormat.percent(history.latestCPUPercent))
-                        .fontWeight(.medium)
-                        .monospacedDigit()
-                }
                 HStack {
                     Text("Memory")
                     Spacer()
