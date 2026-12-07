@@ -140,3 +140,44 @@ struct DockerCompatInstallerSideEffectTests {
         #expect(!DockerCompatInstaller.status(at: makeTempURL()))
     }
 }
+
+@Suite("DockerCompatInstaller shim behaviour")
+struct DockerCompatInstallerShimTests {
+
+    /// Runs `command` in `shell` with the snippet loaded and a fake
+    /// `container-compose` on `PATH` that prints its arguments in brackets.
+    private func run(_ command: String, shell: String) throws -> String {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("dockercompat-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let fake = dir.appendingPathComponent("container-compose")
+        try "#!/bin/sh\nprintf '[%s]' \"$@\"\n".write(to: fake, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
+        let snippet = dir.appendingPathComponent("snippet.sh")
+        try DockerCompatInstaller.snippet.write(to: snippet, atomically: true, encoding: .utf8)
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: shell)
+        process.arguments = ["-c", "source '\(snippet.path)'; \(command)"]
+        process.environment = ["PATH": "\(dir.path):/usr/bin:/bin"]
+        let output = Pipe()
+        process.standardOutput = output
+        try process.run()
+        process.waitUntilExit()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    @Test("`docker compose stop` runs container-compose down; option values are left alone",
+          arguments: ["/bin/zsh", "/bin/bash"])
+    func composeStop(shell: String) throws {
+        #expect(try run("docker compose stop", shell: shell) == "[down]")
+        #expect(try run("docker compose -f stop.yml -p stop stop web", shell: shell)
+            == "[-f][stop.yml][-p][stop][down][web]")
+        #expect(try run("docker-compose --profile dev up -d stop", shell: shell)
+            == "[--profile][dev][up][-d][stop]")
+        #expect(try run("docker compose ps -a", shell: shell) == "[ps][-a]")
+    }
+}

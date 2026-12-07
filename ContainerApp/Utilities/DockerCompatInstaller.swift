@@ -57,11 +57,28 @@ enum DockerCompatInstaller {
         logout)        shift; command container registry logout "$@" ;;
         info)          shift; command container system status "$@" ;;
         version|-v|--version) command container --version ;;
-        compose)       shift; command container-compose "$@" ;;
+        compose)       shift; _docker_compose "$@" ;;
         *)             command container "$@" ;;
       esac
     }
-    docker-compose() { command container-compose "$@"; }
+    # container-compose has no `stop`; its `down` only stops, so `stop` maps to it.
+    _docker_compose() {
+      local args=() arg skip=0 found=0
+      for arg in "$@"; do
+        if [ "$found" -eq 1 ] || [ "$skip" -eq 1 ]; then
+          skip=0; args+=("$arg"); continue
+        fi
+        case "$arg" in
+          -f|--file|-p|--project-name|--profile) skip=1 ;;
+          -*) ;;
+          stop) arg=down; found=1 ;;
+          *) found=1 ;;
+        esac
+        args+=("$arg")
+      done
+      command container-compose "${args[@]}"
+    }
+    docker-compose() { _docker_compose "$@"; }
     """
 
     /// The full block written to the rc file, markers included, newline-framed.
