@@ -117,6 +117,7 @@ struct ContainersDashboardView: View {
                 }
             }
         }
+        .composeFileDropTarget()
         .sheet(item: $pruneKind) { kind in
             PruneSheet(kind: kind)
         }

@@ -1775,6 +1775,20 @@ final class ContainersViewModel {
         Task { await reloadComposeProjects() }
     }
 
+    /// Registers compose files dropped on the dashboard (already checked by
+    /// `ComposeDropResolver`), then shows the Compose page with the last one selected.
+    /// Files already registered are just selected.
+    @discardableResult
+    func addDroppedComposeProjects(_ urls: [URL]) -> Task<Void, Never>? {
+        guard let last = urls.last else { return nil }
+        urls.forEach(composeStore.add)
+        return Task {
+            await reloadComposeProjects()
+            sidebarSelection = .compose
+            selectedComposeProjectID = last.standardizedFileURL.path
+        }
+    }
+
     /// Removes `project` from the registered path list and immediately refreshes the list.
     ///
     /// Clears `selectedComposeProjectID` when it pointed at the removed project.
