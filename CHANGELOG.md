@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Disk usage** in the menu bar, its popover and the widgets: the space the container system's images, containers and volumes take (what `container system df` totals), shown below memory. The menu bar item stacks RAM over disk, and the popover and the medium and large widgets add a bar for its share of the drive. It's reread once a minute.
+
 ## [1.8.0] - 2026-12-07
 
 ### Added

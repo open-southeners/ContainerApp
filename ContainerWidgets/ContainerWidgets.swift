@@ -22,7 +22,7 @@ struct SystemWidget: Widget {
                 .widgetContainer(url: WidgetShared.dashboardURL())
         }
         .configurationDisplayName("Container System")
-        .description("Whether the container system is running, with its CPU and memory.")
+        .description("Whether the container system is running, with its CPU, memory and disk space.")
         .supportedFamilies([.systemSmall])
     }
 }
@@ -91,15 +91,22 @@ struct SystemWidgetView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
-                    FittedDotMatrix(values: snapshot.cpuHistory, rows: 6)
-                    HStack {
-                        Text("CPU \(StatsFormat.percent(snapshot.cpuPercent))")
-                        Spacer()
-                        Text(StatsFormat.bytes(snapshot.memoryBytes))
+                    // One row fewer when the disk line needs the room.
+                    FittedDotMatrix(values: snapshot.cpuHistory, rows: snapshot.diskBytes == nil ? 6 : 5)
+                    VStack(alignment: .trailing, spacing: 0) {
+                        HStack {
+                            Text("CPU \(StatsFormat.percent(snapshot.cpuPercent))")
+                            Spacer(minLength: 4)
+                            Text("RAM \(StatsFormat.bytes(snapshot.memoryBytes))")
+                        }
+                        if let diskBytes = snapshot.diskBytes {
+                            Text("Disk \(StatsFormat.diskBytes(diskBytes))")
+                        }
                     }
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
+                    .lineLimit(1)
                 } else {
                     Spacer(minLength: 0)
                     SystemNotRunning(system: snapshot.system)
@@ -201,6 +208,7 @@ struct ContainersWidgetView: View {
                         ValueRow(title: "CPU", value: StatsFormat.percent(snapshot.cpuPercent))
                         ValueRow(title: "Memory", value: StatsFormat.bytes(snapshot.memoryBytes))
                         CapsuleBar(fraction: snapshot.memoryFraction, color: StatsPalette.memory)
+                        DiskRows(snapshot: snapshot)
                     }
                     StaleNote(entry: entry)
                 }
@@ -319,6 +327,7 @@ struct OverviewWidgetView: View {
                     .padding(.top, 2)
                 ValueRow(title: "Memory", value: StatsFormat.bytes(snapshot.memoryBytes))
                 CapsuleBar(fraction: snapshot.memoryFraction, color: StatsPalette.memory)
+                DiskRows(snapshot: snapshot)
             } else {
                 SystemNotRunning(system: snapshot.system)
             }
@@ -436,6 +445,20 @@ struct FittedDotMatrix: View {
                 .widgetAccentable()
         }
         .frame(height: CGFloat(rows) * (Self.dot + Self.spacing) - Self.spacing)
+    }
+}
+
+/// The container system's disk space, with its share of the drive, below memory.
+struct DiskRows: View {
+    let snapshot: WidgetSnapshot
+
+    var body: some View {
+        if let diskBytes = snapshot.diskBytes {
+            ValueRow(title: "Disk", value: StatsFormat.diskBytes(diskBytes))
+            if let fraction = snapshot.diskFraction {
+                CapsuleBar(fraction: fraction, color: StatsPalette.disk)
+            }
+        }
     }
 }
 

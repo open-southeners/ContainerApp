@@ -241,7 +241,9 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   tests): every `livePollInterval` (2s) `pollLive()` fetches status, list and stats together
   and appends to `statsHistory` (per container) and `systemStatsHistory` (all running
   containers). Graphs plot one column per poll, so 30 samples = "last 60 s". History is only
-  recorded by the live poll, never by `refresh`, so columns stay evenly spaced. Rates come
+  recorded by the live poll, never by `refresh`, so columns stay evenly spaced. Every
+  `diskUsageInterval` (60 s) the poll also rereads `diskUsage()` in the background for the menu
+  bar's DISK line, the popover and the widgets (`WidgetSnapshot.diskBytes`). Rates come
   from deltas of the raw cumulative counters; CPU in the history is divided by the
   container's allocated `cpus` (0–100), unlike the table's per-core `cpuText`.
 - **Stop notifications** — `ContainerStopWatcher` (pure) compares each live poll's running ids
