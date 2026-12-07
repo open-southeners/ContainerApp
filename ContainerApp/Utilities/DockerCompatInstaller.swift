@@ -78,9 +78,10 @@ enum DockerCompatInstaller {
 
     /// Returns `contents` with the managed block removed (no-op if absent).
     ///
-    /// Also consumes the single newline preceding `beginMarker` and the one
-    /// following `endMarker`, so repeated install/uninstall cycles never
-    /// accumulate blank lines.
+    /// Also consumes the newline following `endMarker` and, when the block ends
+    /// the file, the one preceding `beginMarker`, so repeated install/uninstall
+    /// cycles never accumulate blank lines and lines around a block in the middle
+    /// of the file stay apart.
     static func removing(from contents: String) -> String {
         guard let begin = contents.range(of: beginMarker),
               let end = contents.range(of: endMarker),
@@ -93,8 +94,9 @@ enum DockerCompatInstaller {
         if hi < contents.endIndex, contents[hi] == "\n" {
             hi = contents.index(after: hi)
         }
-        // Drop a single separating newline before the begin marker.
-        if lo > contents.startIndex {
+        // Drop a single separating newline before the begin marker, but only when the
+        // block ends the file: in the middle that newline ends the line before it.
+        if hi == contents.endIndex, lo > contents.startIndex {
             let prev = contents.index(before: lo)
             if contents[prev] == "\n" { lo = prev }
         }

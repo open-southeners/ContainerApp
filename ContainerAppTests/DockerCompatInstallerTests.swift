@@ -35,6 +35,12 @@ struct DockerCompatInstallerPureTests {
         #expect(occurrences == 1)
     }
 
+    @Test("Removing a block from the middle keeps the lines around it apart")
+    func removeFromMiddle() {
+        let contents = "export A=1\n\(DockerCompatInstaller.block)export B=2\n"
+        #expect(DockerCompatInstaller.removing(from: contents) == "export A=1\nexport B=2\n")
+    }
+
     @Test("Remove restores original content exactly (round-trip)")
     func removeRoundTrip() {
         let original = "export PATH=/usr/bin\nalias ll='ls -la'\n"

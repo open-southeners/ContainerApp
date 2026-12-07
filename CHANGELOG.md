@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CPU graphs in the menu bar, its popover and the widgets now scale to recent load (10, 25, 50 or 100%, picked from the peak) instead of a fixed 0–100%, so light load is visible in the grids and no longer fills the menu bar line. The menu bar line and the popover grid share one scale and cover the same ~1.5 minutes, so they show the same picture.
 - The popover's top card, and the large widget's, is headed **CPU** with the current percentage while the system runs, instead of "Container system · Running" over a separate "CPU, all containers" row.
 
+### Fixed
+
+- Removing the Docker aliases no longer joins the lines just before and after them in your shell's rc file when they weren't at the end of it.
+
 ## [1.7.0] - 2026-12-06
 
 ### Added
