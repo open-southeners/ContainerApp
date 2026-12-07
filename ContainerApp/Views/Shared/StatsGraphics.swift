@@ -12,14 +12,29 @@ enum StatsPalette {
     static let track = Color.primary.opacity(0.13)
 }
 
+// MARK: - Scale
+
+enum StatsScale {
+    /// The CPU value a graph treats as full height: the smallest of 10, 25, 50 and 100
+    /// that leaves the peak a quarter of headroom, so a quiet system still shows its
+    /// shape without a little noise filling the graph. The menu bar line, the popover
+    /// grid and the widgets all use it, so they read alike.
+    nonisolated static func cpu(for values: some Collection<Double>) -> Double {
+        let peak = values.max() ?? 0
+        return [10, 25, 50].first { peak * 1.25 <= $0 } ?? 100
+    }
+}
+
 // MARK: - Dot matrix
 
 /// A grid of small squares, one column per sample with the newest on the right.
-/// Each column lights from the bottom up to its value's share of 100.
+/// Each column lights from the bottom up to its value's share of `maximum`.
 struct DotMatrixGraph: View {
-    /// Values from 0 to 100, oldest first. Only the newest `columns` are drawn;
+    /// Values from 0 to `maximum`, oldest first. Only the newest `columns` are drawn;
     /// with fewer, the grid fills from the right.
     let values: [Double]
+    /// The value of a full column.
+    var maximum: Double = 100
     var columns = 30
     var rows = 8
     var color: Color = StatsPalette.cpu
@@ -36,7 +51,7 @@ struct DotMatrixGraph: View {
             for column in 0..<columns {
                 let index = column - offset
                 let value = index >= 0 ? shown[index] : 0
-                let lit = index >= 0 ? Self.litRows(for: value, rows: rows) : 0
+                let lit = index >= 0 ? Self.litRows(for: value, rows: rows, maximum: maximum) : 0
                 let x = CGFloat(column) * (dotSize + spacing)
                 for row in 0..<rows {
                     // Row 0 is the bottom.
@@ -51,11 +66,11 @@ struct DotMatrixGraph: View {
         .accessibilityHidden(true)
     }
 
-    /// Rows lit for `value` (0–100): rounded, and at least one for anything that shows
-    /// as 1% or more, so a column agrees with the rounded percentage printed beside it.
-    nonisolated static func litRows(for value: Double, rows: Int) -> Int {
-        guard value >= 0.5 else { return 0 }
-        let lit = Int((value / 100 * Double(rows)).rounded())
+    /// Rows lit for `value` (0–`maximum`): rounded, and at least one for anything that
+    /// shows as 1% or more, so a column agrees with the rounded percentage printed beside it.
+    nonisolated static func litRows(for value: Double, rows: Int, maximum: Double = 100) -> Int {
+        guard value >= 0.5, maximum > 0 else { return 0 }
+        let lit = Int((value / maximum * Double(rows)).rounded())
         return min(rows, max(1, lit))
     }
 }

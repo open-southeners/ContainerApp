@@ -100,6 +100,10 @@ struct SystemStatsHistory: Hashable, Sendable {
 
     var latestCPUPercent: Double? { cpuPercents.last }
 
+    /// The CPU value the menu bar graphs treat as full height, so the menu bar line and
+    /// the popover's grid share one scale.
+    var cpuScale: Double { StatsScale.cpu(for: cpuPercents) }
+
     mutating func record(cpuPercent: Double, memoryBytes: UInt64, memoryLimitBytes: UInt64) {
         cpuPercents.append(min(100, max(0, cpuPercent)))
         if cpuPercents.count > Self.capacity {

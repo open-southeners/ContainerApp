@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Automatic updates**: Container checks for new versions and offers to install them, with the release notes, from **Check for Updates…** in the app menu or on its own once a day. Settings → General → **Updates** turns automatic checks off and shows when it last looked. Every download is verified against the project's signing key before it's installed. Versions before this one still update through Homebrew or a manual download.
 
+### Changed
+
+- CPU graphs in the menu bar, its popover and the widgets now scale to recent load (10, 25, 50 or 100%, picked from the peak) instead of a fixed 0–100%, so light load is visible in the grids and no longer fills the menu bar line. The menu bar line and the popover grid share one scale and cover the same ~1.5 minutes, so they show the same picture.
+
 ## [1.7.0] - 2026-12-06
 
 ### Added

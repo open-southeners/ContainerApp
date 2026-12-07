@@ -45,8 +45,11 @@ struct MenuBarContainerView: View {
             switch model.systemStatus {
             case .running:
                 let history = model.systemStatsHistory
-                DotMatrixGraph(values: history.cpuPercents, columns: 48, color: StatsPalette.cpu)
-                    .padding(.top, 2)
+                DotMatrixGraph(
+                    values: history.cpuPercents, maximum: history.cpuScale,
+                    columns: SystemStatsHistory.capacity, color: StatsPalette.cpu
+                )
+                .padding(.top, 2)
                 HStack {
                     Text("CPU, all containers")
                     Spacer()

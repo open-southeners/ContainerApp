@@ -15,6 +15,7 @@ struct MenuBarLabel: View {
             Image(nsImage: Self.render(
                 runningCount: model.runningContainers.count,
                 cpu: model.systemStatsHistory.cpuPercents,
+                cpuScale: model.systemStatsHistory.cpuScale,
                 memoryBytes: model.systemStatsHistory.memoryBytes
             ))
         } else {
@@ -34,13 +35,13 @@ struct MenuBarLabel: View {
     }
 
     @MainActor
-    static func render(runningCount: Int, cpu: [Double], memoryBytes: UInt64) -> NSImage {
+    static func render(runningCount: Int, cpu: [Double], cpuScale: Double, memoryBytes: UInt64) -> NSImage {
         let content = HStack(spacing: 5) {
             Image(nsImage: icon)
             Text("\(runningCount)")
                 .font(.system(size: 12, weight: .semibold))
                 .monospacedDigit()
-            Sparkline(values: Array(cpu.suffix(20)))
+            Sparkline(values: cpu, maximum: cpuScale)
                 .stroke(.black, style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
                 .frame(width: 40, height: 14)
             Text("RAM")
@@ -62,10 +63,11 @@ struct MenuBarLabel: View {
     }
 }
 
-/// A line through `values`, scaled to the larger of their peak and 5% so a quiet
-/// system still shows its shape without exaggerating noise.
+/// A line through `values`, with `maximum` at the top; the menu bar passes the same
+/// scale as the popover's CPU grid so the two read alike.
 struct Sparkline: Shape {
     let values: [Double]
+    var maximum: Double = 100
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
@@ -74,12 +76,12 @@ struct Sparkline: Shape {
             path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - 0.5))
             return path
         }
-        let peak = max(values.max() ?? 0, 5)
+        let peak = max(maximum, 1)
         let step = rect.width / CGFloat(values.count - 1)
         for (index, value) in values.enumerated() {
             let point = CGPoint(
                 x: rect.minX + CGFloat(index) * step,
-                y: rect.maxY - 0.5 - CGFloat(value / peak) * (rect.height - 1)
+                y: rect.maxY - 0.5 - CGFloat(min(value, peak) / peak) * (rect.height - 1)
             )
             if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
         }

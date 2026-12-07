@@ -96,6 +96,17 @@ struct StatsHistoryTests {
         #expect(DotMatrixGraph.litRows(for: 1, rows: 8) == 1)
         #expect(DotMatrixGraph.litRows(for: 50, rows: 8) == 4)
         #expect(DotMatrixGraph.litRows(for: 150, rows: 8) == 8)
+        #expect(DotMatrixGraph.litRows(for: 9, rows: 8, maximum: 25) == 3)
+        #expect(DotMatrixGraph.litRows(for: 5, rows: 8, maximum: 0) == 0)
+    }
+
+    @Test("Menu bar CPU graphs share a scale with headroom over the peak")
+    func cpuScale() {
+        #expect(StatsScale.cpu(for: []) == 10)
+        #expect(StatsScale.cpu(for: [2, 8]) == 10)
+        #expect(StatsScale.cpu(for: [3, 9]) == 25)
+        #expect(StatsScale.cpu(for: [30]) == 50)
+        #expect(StatsScale.cpu(for: [45, 90]) == 100)
     }
 
     @Test("Rates scale to the window's peak")

@@ -420,8 +420,9 @@ struct FittedDotMatrix: View {
     var body: some View {
         GeometryReader { geometry in
             let columns = max(1, Int((geometry.size.width + Self.spacing) / (Self.dot + Self.spacing)))
-            DotMatrixGraph(values: values, columns: columns, rows: rows, color: StatsPalette.cpu,
-                           dotSize: Self.dot, spacing: Self.spacing)
+            // Scaled to the columns that fit, so a peak scrolled out of view doesn't flatten the rest.
+            DotMatrixGraph(values: values, maximum: StatsScale.cpu(for: values.suffix(columns)), columns: columns,
+                           rows: rows, color: StatsPalette.cpu, dotSize: Self.dot, spacing: Self.spacing)
                 .widgetAccentable()
         }
         .frame(height: CGFloat(rows) * (Self.dot + Self.spacing) - Self.spacing)
