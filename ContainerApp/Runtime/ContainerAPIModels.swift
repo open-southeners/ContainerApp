@@ -441,7 +441,8 @@ extension DiskUsageStats {
             images: images.toUsage(),
             containers: containers.toUsage(),
             volumes: volumes.toUsage(),
-            dataFolder: dataFolder
+            dataFolder: dataFolder,
+            volumeCapacityBytes: DiskUsageSummary.volumeCapacity(at: dataFolder)
         )
     }
 }

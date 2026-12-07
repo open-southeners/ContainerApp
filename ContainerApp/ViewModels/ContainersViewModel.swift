@@ -558,6 +558,22 @@ final class ContainersViewModel {
         mergeStats(freshStats)
         recordHistory(at: Date())
         publishWidgetSnapshot()
+        refreshDiskUsageIfDue()
+    }
+
+    /// How often the live poll rereads disk usage for the menu bar and widgets; it
+    /// changes slowly and measuring it walks the container system's files.
+    static let diskUsageInterval: TimeInterval = 60
+    @ObservationIgnored private var lastDiskUsageRead: Date?
+    /// The disk usage read the live poll started, if any; tests await it.
+    @ObservationIgnored private(set) var diskUsageTask: Task<Void, Never>?
+
+    /// Starts reading disk usage in the background when the last read is older than
+    /// `diskUsageInterval`, so the poll isn't held up by it.
+    private func refreshDiskUsageIfDue(now: Date = Date()) {
+        if let last = lastDiskUsageRead, now.timeIntervalSince(last) < Self.diskUsageInterval { return }
+        lastDiskUsageRead = now
+        diskUsageTask = Task { await loadDiskUsage() }
     }
 
     /// Posts a notice for `stop` when the user turned them on, with the last few log
@@ -590,7 +606,7 @@ final class ContainersViewModel {
     func publishWidgetSnapshot(force: Bool = false) {
         widgetBridge.publish(
             .make(status: systemStatus, containers: containers, statsHistory: statsHistory,
-                  systemHistory: systemStatsHistory),
+                  systemHistory: systemStatsHistory, diskUsage: diskUsage),
             force: force
         )
     }

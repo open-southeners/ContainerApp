@@ -6,6 +6,7 @@ import SwiftUI
 enum StatsPalette {
     static let cpu = Color(red: 0x37 / 255, green: 0x8A / 255, blue: 0xDD / 255)
     static let memory = Color(red: 0x7F / 255, green: 0x77 / 255, blue: 0xDD / 255)
+    static let disk = Color(red: 0xC9 / 255, green: 0x8A / 255, blue: 0x1E / 255)
     static let inbound = Color(red: 0x1D / 255, green: 0x9E / 255, blue: 0x75 / 255)
     static let outbound = Color(red: 0xD8 / 255, green: 0x5A / 255, blue: 0x30 / 255)
     /// Unlit dots, ring and bar tracks.
@@ -194,6 +195,12 @@ enum StatsFormat {
     /// e.g. "384.5 MB"; "0 B" rather than the formatter's "Zero KB".
     static func bytes(_ value: UInt64) -> String {
         format(Int64(clamping: value))
+    }
+
+    /// Disk space the way Finder counts it (1 GB = 10⁹ bytes), e.g. "14.2 GB".
+    static func diskBytes(_ value: UInt64) -> String {
+        guard value > 0 else { return "0 B" }
+        return ByteCountFormatter.string(fromByteCount: Int64(clamping: value), countStyle: .file)
     }
 
     /// e.g. "12 KB/s"; "0 B/s" for nil or zero.

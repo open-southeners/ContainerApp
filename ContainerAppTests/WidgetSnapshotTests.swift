@@ -70,6 +70,47 @@ struct WidgetSnapshotTests {
         #expect(snapshot.memoryFraction == 0)
     }
 
+    @Test("Disk usage is carried while the system runs, with its share of the drive")
+    func diskUsage() {
+        let usage = DiskUsageSummary(
+            images: .init(count: 2, active: 1, sizeBytes: 3_000, reclaimableBytes: 0),
+            containers: .init(count: 1, active: 1, sizeBytes: 1_000, reclaimableBytes: 0),
+            volumes: .init(count: 0, active: 0, sizeBytes: 1_000, reclaimableBytes: 0),
+            dataFolder: nil,
+            volumeCapacityBytes: 20_000
+        )
+        let running = WidgetSnapshot.make(
+            status: .running, containers: [], statsHistory: [:],
+            systemHistory: SystemStatsHistory(), diskUsage: usage
+        )
+        #expect(running.diskBytes == 5_000)
+        #expect(running.diskFraction == 0.25)
+        #expect(usage.volumeFraction == 0.25)
+
+        let stopped = WidgetSnapshot.make(
+            status: .stopped, containers: [], statsHistory: [:],
+            systemHistory: SystemStatsHistory(), diskUsage: usage
+        )
+        #expect(stopped.diskBytes == nil)
+        #expect(stopped.diskFraction == nil)
+    }
+
+    @Test("Snapshots written before disk usage still read")
+    func olderSnapshot() throws {
+        let json = #"{"date":"2027-01-15T08:00:00Z","system":"running","cpuHistory":[],"memoryBytes":1,"memoryLimitBytes":2,"containers":[]}"#
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let snapshot = try decoder.decode(WidgetSnapshot.self, from: Data(json.utf8))
+        #expect(snapshot.diskBytes == nil)
+    }
+
+    @Test("The drive's size is read for a folder that doesn't exist yet")
+    func volumeCapacity() {
+        let missing = FileManager.default.temporaryDirectory.appending(path: "no-such-\(UUID())/deeper")
+        #expect((DiskUsageSummary.volumeCapacity(at: missing) ?? 0) > 0)
+        #expect(DiskUsageSummary.volumeCapacity(at: nil) == nil)
+    }
+
     @Test("The reload key changes with states, not with numbers")
     func stateKey() {
         var snapshot = WidgetSnapshot.make(
@@ -136,5 +177,27 @@ struct WidgetLinkTests {
         model.open(WidgetShared.dashboardURL())
         model.open(URL(string: "https://example.com/container/web")!)
         #expect(model.selectedContainerID == nil)
+    }
+}
+
+@Suite("Disk usage in the live poll")
+@MainActor
+struct LiveDiskUsageTests {
+    @Test("The live poll reads disk usage, then waits a minute before reading it again")
+    func pollReadsDiskUsage() async throws {
+        let runtime = MockContainerRuntime()
+        let model = ContainersViewModel(
+            runtime: runtime,
+            composeRuntime: MockComposeRuntime(containerRuntime: runtime),
+            composeStore: ComposeProjectStore(defaults: UserDefaults(suiteName: "LiveDiskUsage-\(UUID())")!)
+        )
+        #expect(model.diskUsage == nil)
+        await model.pollLive()
+        let first = try #require(model.diskUsageTask)
+        await first.value
+        #expect((model.diskUsage?.totalBytes ?? 0) > 0)
+
+        await model.pollLive()
+        #expect(model.diskUsageTask == first)
     }
 }

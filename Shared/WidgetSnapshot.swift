@@ -41,6 +41,11 @@ struct WidgetSnapshot: Codable, Sendable, Equatable {
     var cpuHistory: [Double]
     var memoryBytes: UInt64
     var memoryLimitBytes: UInt64
+    /// Disk space the container system uses (images, containers and volumes); nil
+    /// until it's been read, and in snapshots from older versions.
+    var diskBytes: UInt64? = nil
+    /// The size of the drive it's on, when known.
+    var diskCapacityBytes: UInt64? = nil
     /// Running containers first, then the rest, each by name.
     var containers: [Container]
 
@@ -50,6 +55,12 @@ struct WidgetSnapshot: Codable, Sendable, Equatable {
 
     var memoryFraction: Double {
         memoryLimitBytes > 0 ? min(1, Double(memoryBytes) / Double(memoryLimitBytes)) : 0
+    }
+
+    /// `diskBytes` as a share of the drive; nil when either is unknown.
+    var diskFraction: Double? {
+        guard let diskBytes, let diskCapacityBytes, diskCapacityBytes > 0 else { return nil }
+        return min(1, Double(diskBytes) / Double(diskCapacityBytes))
     }
 
     /// Orders containers the way the widgets list them.
