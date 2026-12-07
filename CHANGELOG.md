@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Disk usage** in the menu bar, its popover and the widgets: the space the container system's images, containers and volumes take (what `container system df` totals), shown below memory. The menu bar item stacks RAM over disk, and the popover and the medium and large widgets add a bar for its share of the drive. It's reread once a minute.
 - **Drag and drop Compose projects**: drop a compose file, or the folder that holds one, on Container's Dock icon or anywhere on the dashboard window to add it as a project; the Compose page opens with it selected. **Open With → Container** in Finder does the same, and Container never becomes the default app for YAML files or folders. Any YAML file with `services:` counts, whatever its name; a folder is searched for `compose.yaml`, `compose.yml`, `docker-compose.yaml` or `docker-compose.yml`, in that order. Several can be dropped at once, a project that's already added is just selected, and anything else gets a short notice saying why it wasn't added.
+- **Add from Finder's right-click menu**: **Add Compose Project to Container**, under **Quick Actions** or **Services** when you right-click a compose file or the folder that holds it, adds it as a project.
+- **Add Compose Project** Shortcuts action: adds compose files or folders as projects and, with **Start Services** on, runs their services. Make a shortcut with it and turn on **Use as Quick Action** for a right-click item that adds and starts a project in one go.
 
 ## [1.8.0] - 2026-12-07
 

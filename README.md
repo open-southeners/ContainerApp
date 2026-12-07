@@ -55,6 +55,12 @@ brew install --cask open-southeners/tap/container-app
 - **Networks**: mode, subnet and the containers attached with their addresses; create, delete and prune
 - **Compose**: register compose files, then **Up**, **Build** and stop whole projects or single services (needs `container-compose`)
 
+### Adding Compose projects
+A compose file, or the folder that holds one (`compose.yaml`, `compose.yml`, `docker-compose.yaml` or `docker-compose.yml`), can be added from Finder in several ways:
+- Drag it onto the dashboard window or Container's Dock icon, or use **Open With → Container**
+- Right-click it and choose **Add Compose Project to Container** (under **Quick Actions** or **Services**)
+- The **Add Compose Project** Shortcuts action, which can also start the services. To make your own right-click item, create a shortcut that receives files from **Quick Actions** in Finder, add **Add Compose Project** with **Start Services** on, and turn on **Use as Quick Action**
+
 ### Settings (⌘,)
 - **General**: custom CLI paths, Docker aliases and About; **System**: `config.toml`; **Storage**: disk usage and pruning; **DNS**: local domains
 - Container system defaults from `config.toml`: CPUs and memory for containers, the builder and `container machine`, Rosetta, DNS and network; saved changes offer a restart so they apply
@@ -154,12 +160,13 @@ ContainerApp/
   Models/                        # ContainerSummary, ContainerState, ContainerStats, …
   Runtime/                       # ContainerRuntime + ComposeRuntime protocols + API/CLI/mock implementations
   ViewModels/ContainersViewModel.swift
+  Intents/                       # Shortcuts actions (Add Compose Project)
   Views/
     MenuBar/                     # popover views
     Dashboard/                   # window views (sidebar, table, detail panel, tabs, images, compose, settings)
     About/                       # About Container window
     Shared/                      # ErrorBannerView, EmptyStateView, state colours
-  Utilities/                     # TerminalLauncher, ComposeFileParser, ComposeProjectStore
+  Utilities/                     # TerminalLauncher, ComposeFileParser, ComposeProjectStore, ComposeFileReceiver
 ContainerWidgets/                # WidgetKit extension (sandboxed): widgets, timeline providers, intents
 Shared/                          # WidgetSnapshot and the App Group folder, compiled into the app and the widgets
 ContainerAppTests/               # Swift Testing suites

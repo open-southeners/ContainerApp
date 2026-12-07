@@ -303,6 +303,19 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
     (takes a `UserDefaults` instance at init; tests use a suite-named instance). Knows paths only;
     reparsing into `ComposeProject` values is the view model's responsibility.
 
+- **Adding compose projects from outside the app** — every way in goes through
+  `ContainersViewModel.openComposeFiles(_:)`, which checks the items with the pure
+  `ComposeDropResolver` (any YAML with `services:`; a folder's `compose.yaml`, `compose.yml`,
+  `docker-compose.yaml` or `docker-compose.yml`, in that order) off the main actor and puts why
+  anything was skipped in `composeDropNotice`. The ways in: drops on the dashboard window
+  (`composeFileDropTarget()`); the Dock icon and Open With (`CFBundleDocumentTypes` at
+  **Alternate** rank, so Container never becomes the default app for YAML or folders); the
+  Finder service **Add Compose Project to Container** (`NSServices`); and the Shortcuts action
+  `AddComposeProjectIntent` (`Intents/`, which gets the view model through
+  `AppDependencyManager`). `ComposeFileReceiver` handles the Dock and service paths: it replaces
+  AppKit's open-documents Apple event handler at will-finish-launching, because SwiftUI's
+  `onOpenURL` passes on only the first of several files.
+
 ## CLI facts worth knowing
 
 These describe the CLI's JSON (what `Fixtures/` holds) and the behaviour `ContainerAPIRuntime`

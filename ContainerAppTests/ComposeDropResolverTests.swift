@@ -157,6 +157,61 @@ struct ComposeDropViewModelTests {
             targetDescriptor: nil, returnID: AEReturnID(kAutoGenerateReturnID),
             transactionID: AETransactionID(kAnyTransactionID))
         event.setParam(list, forKeyword: keyDirectObject)
-        #expect(OpenDocumentsHandler.fileURLs(in: event).map(\.path) == urls.map(\.path))
+        #expect(ComposeFileReceiver.fileURLs(in: event).map(\.path) == urls.map(\.path))
+    }
+}
+
+@MainActor
+@Suite("Add Compose Project Shortcuts action")
+struct AddComposeProjectIntentTests {
+
+    private func makeModel() throws -> (ContainersViewModel, ComposeProjectStore) {
+        let store = ComposeProjectStore(
+            defaults: try #require(UserDefaults(suiteName: "AddComposeProjectIntentTests-\(UUID())")))
+        let mock = MockContainerRuntime()
+        let model = ContainersViewModel(
+            runtime: mock,
+            composeRuntime: MockComposeRuntime(containerRuntime: mock),
+            composeStore: store
+        )
+        return (model, store)
+    }
+
+    @Test("Adds the projects and names them")
+    func addsProjects() async throws {
+        let scratch = try ScratchFolder()
+        let file = try scratch.file("shop/compose.yaml", composeYAML)
+        let readme = try scratch.file("README.md", "hi")
+        let (model, store) = try makeModel()
+
+        let report = try await AddComposeProjectIntent.add(
+            [scratch.url.appending(path: "shop"), readme], startingServices: false, in: model)
+        #expect(store.paths() == [file.standardizedFileURL.path])
+        #expect(report.hasPrefix("Added shop."))
+        #expect(report.contains("README.md"))
+        #expect(!report.contains("The others were added"))
+    }
+
+    @Test("Starts the services when asked")
+    func startsServices() async throws {
+        let scratch = try ScratchFolder()
+        try scratch.file("shop/compose.yaml", composeYAML)
+        let (model, _) = try makeModel()
+
+        let report = try await AddComposeProjectIntent.add(
+            [scratch.url.appending(path: "shop")], startingServices: true, in: model)
+        #expect(report == "Added and started shop.")
+    }
+
+    @Test("Fails when nothing can be added")
+    func nothingToAdd() async throws {
+        let scratch = try ScratchFolder()
+        let dockerfile = try scratch.file("Dockerfile", "FROM alpine")
+        let (model, store) = try makeModel()
+
+        await #expect(throws: ComposeIntentError.self) {
+            try await AddComposeProjectIntent.add([dockerfile], startingServices: false, in: model)
+        }
+        #expect(store.paths().isEmpty)
     }
 }

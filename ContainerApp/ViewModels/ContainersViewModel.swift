@@ -1787,9 +1787,10 @@ final class ContainersViewModel {
     /// Compose page with the last one selected (one already registered is just
     /// selected). Why anything else was skipped goes in `composeDropNotice`.
     ///
-    /// - Returns: The underlying `Task`, for tests to await.
+    /// - Returns: A `Task` with what was added and skipped, or nil when no file URL
+    ///   was given.
     @discardableResult
-    func openComposeFiles(_ urls: [URL]) -> Task<Void, Never>? {
+    func openComposeFiles(_ urls: [URL]) -> Task<ComposeDropResolver.Outcome, Never>? {
         let fileURLs = urls.filter(\.isFileURL)
         guard !fileURLs.isEmpty else { return nil }
         composeDropGeneration += 1
@@ -1805,11 +1806,13 @@ final class ContainersViewModel {
             }
             // A newer drop landed while this one was reading: its notice and
             // selection win, but what this one found is still added.
-            guard generation == composeDropGeneration else { return }
+            guard generation == composeDropGeneration else { return outcome }
             composeDropNotice = ComposeDropResolver.message(for: outcome)
-            guard let last = outcome.accepted.last else { return }
-            sidebarSelection = .compose
-            selectedComposeProjectID = last.standardizedFileURL.path
+            if let last = outcome.accepted.last {
+                sidebarSelection = .compose
+                selectedComposeProjectID = last.standardizedFileURL.path
+            }
+            return outcome
         }
     }
 
