@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-07
+
 ### Added
 
 - **Automatic updates**: Container checks for new versions and offers to install them, with the release notes, from **Check for Updates…** in the app menu or on its own once a day. Settings → General → **Updates** turns automatic checks off and shows when it last looked. Every download is verified against the project's signing key before it's installed. Versions before this one still update through Homebrew or a manual download.
@@ -186,7 +188,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - XcodeGen `project.yml` as the sole source of truth for the Xcode project (`.xcodeproj` is gitignored).
 - App Sandbox disabled; `NSAppleEventsUsageDescription` declared for Terminal scripting.
 
-[Unreleased]: https://github.com/open-southeners/ContainerApp/compare/1.7.0...HEAD
+[Unreleased]: https://github.com/open-southeners/ContainerApp/compare/1.8.0...HEAD
+[1.8.0]: https://github.com/open-southeners/ContainerApp/compare/1.7.0...1.8.0
 [1.7.0]: https://github.com/open-southeners/ContainerApp/compare/1.6.0...1.7.0
 [1.6.0]: https://github.com/open-southeners/ContainerApp/compare/1.5.1...1.6.0
 [1.5.1]: https://github.com/open-southeners/ContainerApp/compare/1.5.0...1.5.1
