@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 
 // MARK: - App entry point
@@ -6,8 +7,9 @@ import SwiftUI
 struct ContainerAppApp: App {
     @State private var model: ContainersViewModel
     @State private var updater = AppUpdater()
-    /// Compose files and folders dropped on the Dock icon or opened from Finder.
-    private let openDocuments: OpenDocumentsHandler
+    /// Compose files and folders dropped on the Dock icon, opened from Finder or sent
+    /// with its right-click service.
+    private let composeFiles: ComposeFileReceiver
 
     init() {
         let model: ContainersViewModel
@@ -44,9 +46,11 @@ struct ContainerAppApp: App {
             model.stopNotifier = notifier
             model.startLivePolling()
         }
-        openDocuments = OpenDocumentsHandler { [weak model] urls in
+        composeFiles = ComposeFileReceiver { [weak model] urls in
             model?.openComposeFiles(urls)
         }
+        // For the Shortcuts actions (`@Dependency`).
+        AppDependencyManager.shared.add(dependency: model)
         _model = State(initialValue: model)
     }
 

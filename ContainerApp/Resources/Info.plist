@@ -47,6 +47,27 @@
 			</array>
 		</dict>
 	</array>
+	<!-- Finder's right-click service (Quick Actions / Services) for compose files and folders.
+	     An NSRequiredContext, even empty, turns it on without a trip to System Settings. -->
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Add Compose Project to Container</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>addComposeProjects</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.yaml</string>
+				<string>public.folder</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

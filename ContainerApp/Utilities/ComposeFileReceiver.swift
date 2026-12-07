@@ -1,13 +1,19 @@
 import AppKit
 
-/// Handles files dropped on the Dock icon or opened with Container from Finder (the
-/// `CFBundleDocumentTypes` in Info.plist), adding them as Compose projects.
+/// Takes compose files and project folders handed to Container from outside the app and
+/// adds them as Compose projects:
 ///
-/// SwiftUI's `onOpenURL` gets only the first of several files opened at once, so this
-/// takes over the "open documents" Apple event, which carries all of them. Links
-/// (`container-app://…`) come in a different event and still reach `onOpenURL`.
+/// - dropped on the Dock icon, or opened with Container in Finder (the
+///   `CFBundleDocumentTypes` in Info.plist). SwiftUI's `onOpenURL` gets only the first of
+///   several files opened at once, so this takes over the "open documents" Apple event,
+///   which carries all of them. Links (`container-app://…`) come in a different event
+///   and still reach `onOpenURL`.
+/// - the Finder service **Add Compose Project to Container** (`NSServices` in
+///   Info.plist), in the right-click menu's Quick Actions / Services.
+///
+/// The Shortcuts action (`AddComposeProjectIntent`) goes straight to the view model.
 @MainActor
-final class OpenDocumentsHandler: NSObject {
+final class ComposeFileReceiver: NSObject {
     private let onOpen: ([URL]) -> Void
     private var observer: (any NSObjectProtocol)?
 
@@ -30,15 +36,31 @@ final class OpenDocumentsHandler: NSObject {
             forEventClass: AEEventClass(kCoreEventClass),
             andEventID: AEEventID(kAEOpenDocuments)
         )
+        NSApp.servicesProvider = self
     }
 
     @objc private func handleOpenDocuments(
         _ event: NSAppleEventDescriptor, withReplyEvent reply: NSAppleEventDescriptor
     ) {
-        let urls = Self.fileURLs(in: event)
+        receive(Self.fileURLs(in: event))
+    }
+
+    /// The Finder service; its selector is `NSMessage` in Info.plist's `NSServices`.
+    @objc(addComposeProjects:userData:error:)
+    private func addComposeProjects(
+        _ pasteboard: NSPasteboard, userData: String?,
+        error: AutoreleasingUnsafeMutablePointer<NSString?>
+    ) {
+        let urls = pasteboard.readObjects(
+            forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]
+        ) as? [URL] ?? []
+        receive(urls)
+    }
+
+    private func receive(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         onOpen(urls)
-        showDashboard()
+        Self.showDashboard()
     }
 
     /// The files an "open documents" event names, in order.
@@ -50,7 +72,7 @@ final class OpenDocumentsHandler: NSObject {
 
     /// Brings the dashboard forward, reopening it through the app's own
     /// `container-app://dashboard` link when it's closed (SwiftUI owns the window).
-    private func showDashboard() {
+    static func showDashboard() {
         NSApp.activate()
         if let window = NSApp.windows.first(where: {
             $0.identifier?.rawValue.hasPrefix("containers-window") == true
