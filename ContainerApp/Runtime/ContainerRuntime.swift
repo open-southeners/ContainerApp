@@ -40,6 +40,20 @@ protocol ContainerRuntime: Sendable {
 
     // MARK: - Image management
 
+    // MARK: - Builder
+
+    /// The BuildKit builder container, like `container builder status`; nil when there
+    /// isn't one (it's created by the first build or `startBuilder`).
+    func builderStatus() async throws -> BuilderStatus?
+    /// Starts the builder like `container builder start`, with the running system's
+    /// `[build]` settings, recreating it first when they've changed.
+    func startBuilder(progress: @escaping ImageProgressHandler) async throws
+    /// Stops the builder like `container builder stop`; nothing to do when there's none.
+    func stopBuilder() async throws
+    /// Stops the builder if it runs, then deletes it, like `container builder delete
+    /// --force`; nothing to do when there's none. The next build creates it again.
+    func deleteBuilder() async throws
+
     /// `container image list --format json` decoded into `ImageSummary` values.
     func listImages() async throws -> [ImageSummary]
     /// `container image inspect <reference>`: its JSON plus the same data as display values.

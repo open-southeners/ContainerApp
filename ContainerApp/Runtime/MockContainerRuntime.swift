@@ -9,6 +9,9 @@ actor MockStore {
     var networks: [NetworkSummary] = MockContainerRuntime.seedNetworks
     var dnsDomains: [String] = ["dev.local", "test"]
     var settings: ContainerSystemSettings = .mock
+    var builder: BuilderStatus? = MockContainerRuntime.seedBuilder
+
+    func setBuilder(_ builder: BuilderStatus?) { self.builder = builder }
 
     func setDNSDomains(_ domains: [String]) { dnsDomains = domains.sorted() }
     func setSettings(_ settings: ContainerSystemSettings) { self.settings = settings }
@@ -177,6 +180,15 @@ actor MockStore {
 final class MockContainerRuntime: ContainerRuntime {
     /// Exposed so `MockComposeRuntime` can add/start containers named `<project>-<service>`.
     let store = MockStore()
+
+    fileprivate static let seedBuilder = BuilderStatus(
+        state: .running,
+        image: "ghcr.io/apple/container-builder-shim/builder:0.13.3",
+        cpus: 2,
+        memoryBytes: 2 << 30,
+        address: "192.168.64.9",
+        startedAt: Date().addingTimeInterval(-3_600)
+    )
 
     // Seed data is static so it can be referenced before `self` is available.
     fileprivate static let seedContainers: [ContainerSummary] = {
@@ -646,6 +658,36 @@ final class MockContainerRuntime: ContainerRuntime {
             imageReference: reference
         ))
         return id
+    }
+
+    func builderStatus() async throws -> BuilderStatus? {
+        await store.builder
+    }
+
+    func startBuilder(progress: @escaping ImageProgressHandler) async throws {
+        var state = ImageTransferProgress()
+        state.apply([.description("Starting builder")])
+        progress(state)
+        try await Task.sleep(for: .milliseconds(300))
+        var builder = await store.builder ?? Self.seedBuilder
+        builder.state = .running
+        builder.address = Self.seedBuilder.address
+        builder.startedAt = Date()
+        builder.isOutdated = false
+        await store.setBuilder(builder)
+    }
+
+    func stopBuilder() async throws {
+        try await Task.sleep(for: .milliseconds(200))
+        guard var builder = await store.builder else { return }
+        builder.state = .stopped
+        builder.address = nil
+        await store.setBuilder(builder)
+    }
+
+    func deleteBuilder() async throws {
+        try await Task.sleep(for: .milliseconds(200))
+        await store.setBuilder(nil)
     }
 
     func stop(id: String) async throws {

@@ -198,6 +198,18 @@ final class ContainersViewModel {
     /// Why the last run failed, shown in the sheet.
     var runError: String?
 
+    // MARK: Builder state
+
+    /// The BuildKit builder container; nil when there's none or it isn't loaded yet.
+    var builderStatus: BuilderStatus?
+    /// Whether `builderStatus` has been read since the system started, so nil means
+    /// "no builder" rather than "not loaded".
+    var builderStatusLoaded = false
+    /// What's being done to the builder now: "Starting", "Stopping" or "Deleting".
+    var builderAction: String?
+    /// Why the last builder action failed.
+    var builderError: String?
+
     // MARK: Disk usage and DNS (Settings)
 
     /// `container system df`; nil until loaded or while the system is stopped.
@@ -1916,6 +1928,67 @@ final class ContainersViewModel {
         }
     }
 
+    // MARK: Builder
+
+    /// Rereads the builder's status; clears it while the system isn't running.
+    func loadBuilderStatus() async {
+        guard systemStatus == .running else {
+            builderStatus = nil
+            builderStatusLoaded = false
+            return
+        }
+        do {
+            builderStatus = try await runtime.builderStatus()
+            builderStatusLoaded = true
+        } catch {
+            builderError = (error as? ContainerRuntimeError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    /// Starts the builder, recreating it with the system's current builder settings
+    /// when they've changed.
+    func startBuilder() async {
+        await builderAction("Starting") {
+            try await self.runtime.startBuilder { _ in }
+        }
+    }
+
+    /// Stops the builder; the next build starts it again.
+    func stopBuilder() async {
+        stopWatcher.expectStop(of: [BuilderStatus.containerID])
+        await builderAction("Stopping") {
+            try await self.runtime.stopBuilder()
+        }
+    }
+
+    /// Deletes the builder (stopping it first); the next build creates it again.
+    func deleteBuilder() async {
+        stopWatcher.expectStop(of: [BuilderStatus.containerID])
+        await builderAction("Deleting") {
+            try await self.runtime.deleteBuilder()
+        }
+    }
+
+    /// Runs one builder action at a time, then rereads the builder and the containers
+    /// (the builder is one of them).
+    private func builderAction(_ title: String, _ work: @escaping @Sendable () async throws -> Void) async {
+        guard builderAction == nil, imageBuild?.isRunning != true else { return }
+        builderAction = title
+        builderError = nil
+        defer { builderAction = nil }
+        do {
+            try await work()
+        } catch {
+            builderError = (error as? ContainerRuntimeError)?.errorDescription ?? error.localizedDescription
+            switch error as? ContainerRuntimeError {
+            case .systemNotRunning, .cliNotFound: handle(error)
+            default: break
+            }
+        }
+        await refresh()
+        await loadBuilderStatus()
+    }
+
     // MARK: Image builds
 
     /// Opens the Build Image sheet, filled in for `dockerfile` when one is given, and
@@ -1972,6 +2045,8 @@ final class ContainersViewModel {
         }
         let result = await work.value
         if buildTask == work { buildTask = nil }
+        // The build started (or recreated) the builder.
+        await loadBuilderStatus()
         guard imageBuild?.id == id else { return nil }
         switch result {
         case .success(let reference):

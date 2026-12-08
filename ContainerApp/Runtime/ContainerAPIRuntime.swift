@@ -742,6 +742,69 @@ final class ContainerAPIRuntime: ContainerRuntime {
         }
     }
 
+    // MARK: - Builder
+
+    func builderStatus() async throws -> BuilderStatus? {
+        try await request {
+            guard let snapshot = try await client.list(
+                filters: ContainerListFilters(ids: [BuilderStatus.containerID])
+            ).first else { return nil }
+            let config = try await systemConfig()
+            let resources = snapshot.configuration.resources
+            let wanted = try? Parser.resources(
+                cpus: nil, memory: nil,
+                defaultCPUs: config.build.cpus, defaultMemory: config.build.memory
+            )
+            let isOutdated = snapshot.configuration.image.reference != config.build.image
+                || (wanted.map { $0.cpus != resources.cpus || $0.memoryInBytes != resources.memoryInBytes } ?? false)
+            return BuilderStatus(
+                state: BuilderStatus.State(rawValue: snapshot.status.rawValue) ?? .unknown,
+                image: snapshot.configuration.image.reference,
+                cpus: resources.cpus,
+                memoryBytes: resources.memoryInBytes,
+                address: snapshot.status == .running
+                    ? snapshot.networks.first.map { $0.ipv4Address.address.description }
+                    : nil,
+                startedAt: snapshot.startedDate,
+                isOutdated: isOutdated
+            )
+        }
+    }
+
+    func startBuilder(progress: @escaping ImageProgressHandler) async throws {
+        try await request {
+            let config = try await systemConfig()
+            let tracker = ProgressTracker(progress)
+            await tracker.send([.description("Starting builder")])
+            try await Builder.start(
+                cpus: nil, memory: nil,
+                log: Logger(label: "com.opensoutheners.ContainerApp.builder"),
+                progressUpdate: tracker.handler,
+                containerSystemConfig: config
+            )
+        }
+    }
+
+    func stopBuilder() async throws {
+        try await request {
+            guard try await client.list(filters: ContainerListFilters(ids: [BuilderStatus.containerID])).first != nil
+            else { return }
+            try await client.stop(id: BuilderStatus.containerID)
+        }
+    }
+
+    func deleteBuilder() async throws {
+        try await request {
+            guard let snapshot = try await client.list(
+                filters: ContainerListFilters(ids: [BuilderStatus.containerID])
+            ).first else { return }
+            if snapshot.status != .stopped {
+                try await client.stop(id: snapshot.id)
+            }
+            try await client.delete(id: snapshot.id)
+        }
+    }
+
     // MARK: - Image builds
 
     /// The vsock port the builder shim listens on (`container build --vsock-port`).

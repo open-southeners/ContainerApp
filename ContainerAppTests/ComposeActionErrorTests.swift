@@ -232,6 +232,10 @@ private final class FailingStopMockRuntime: ContainerRuntime {
     func runContainer(_ request: ContainerRunRequest, progress: @escaping ImageProgressHandler) async throws -> String {
         try await inner.runContainer(request, progress: progress)
     }
+    func builderStatus() async throws -> BuilderStatus? { try await inner.builderStatus() }
+    func startBuilder(progress: @escaping ImageProgressHandler) async throws { try await inner.startBuilder(progress: progress) }
+    func stopBuilder() async throws { try await inner.stopBuilder() }
+    func deleteBuilder() async throws { try await inner.deleteBuilder() }
 
     func prunePreview(_ kind: PruneKind) async throws -> PrunePreview {
         try await inner.prunePreview(kind)

@@ -362,6 +362,14 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   turns it into flag strings; `ShellWords` splits the command); `RunContainerSheet` shows it
   with the equivalent `commandLine` and, while `containerLaunch` is set, the fetch progress.
   `KeyValueRows` (`Views/Shared/`) is the list editor both this and the Build Image sheet use.
+- **Builder** — the BuildKit builder is the container `buildkit` (`BuilderStatus.containerID`).
+  `builderStatus()` reads it from the container list and flags `isOutdated` when its image,
+  CPUs or memory differ from the running system's `[build]` settings (`Parser.resources`, as
+  `Builder.start` computes them); `startBuilder` is `Builder.start` (recreates it when
+  outdated), `stopBuilder` / `deleteBuilder` are plain container stop/delete, as the CLI's
+  builder plugin does. Settings → System shows it (`BuilderStatusRows`); the view model runs one
+  builder action at a time and none during a build. Integration tests only **read** the
+  builder: deleting it throws away the developer's build cache.
 - **Image builds** — `buildImage(_:events:)` runs `container build` in-process with Apple's
   `ContainerBuild` library: `Builder.start` (starts or recreates the `buildkit` container with
   the system's `[build]` and `[container.dns]` defaults), `ContainerClient.dial` to the shim on
