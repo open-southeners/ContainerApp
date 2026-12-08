@@ -118,30 +118,6 @@ xcodebuild -scheme ContainerApp -destination 'platform=macOS,arch=arm64' \
   test -only-testing:ContainerAppTests/ContainerAPIModelsTests
 ```
 
-## Distribution
-
-App Sandbox is **disabled** — the app must reach the container system's XPC apiserver and spawn the CLI to start and stop it. Distribution is via **Developer ID**, not the Mac App Store. Opening a shell in a container triggers a one-time macOS Automation consent prompt (declared via `NSAppleEventsUsageDescription`).
-
-Release builds (tags) are signed with a Developer ID Application certificate under the hardened runtime, notarized and stapled by `scripts/sign-and-notarize.sh`. Branch and pull request builds stay ad-hoc signed. The release workflow uses the same Apple secrets as the organization's other macOS apps:
-
-| Secret | What it holds |
-| --- | --- |
-| `APPLE_CERTIFICATE` | The Developer ID Application certificate and its private key, exported from Keychain Access as `.p12`, then `base64 -i cert.p12` |
-| `APPLE_CERTIFICATE_PASSWORD` | The password set when exporting the `.p12` |
-| `APPLE_ID` | The Apple Account of the developer team, used to notarize |
-| `APPLE_PASSWORD` | An app-specific password for that account (account.apple.com → Sign-In and Security) |
-| `APPLE_TEAM_ID` | The team ID, e.g. `6ZKL3ZKFLP` |
-| `SPARKLE_PRIVATE_KEY` | Sparkle's EdDSA private key, as `generate_keys -x <file>` exports it; signs each release's update |
-| `HOMEBREW_TAP_TOKEN` | Optional. A fine-grained token for `open-southeners/homebrew-tap` with Contents read and write; lets a release start the tap's cask update at once instead of at its next scheduled run |
-
-### Updates
-
-The app updates itself with [Sparkle](https://sparkle-project.org). Each release publishes an `appcast.xml` next to its zip, listing that version with its release notes (from CHANGELOG.md) and the zip's EdDSA signature; the app reads the latest release's copy and installs only downloads that match the public key in `SPARKLE_PUBLIC_ED_KEY` (`project.yml`). Debug builds and builds without that key don't update themselves.
-
-The key pair is made once with Sparkle's `generate_keys` (in `SourcePackages/artifacts/sparkle/Sparkle/bin/` after a build): it keeps the private key in your login keychain and prints the public key. Export the private key with `generate_keys -x <file>` into the `SPARKLE_PRIVATE_KEY` secret, then delete the file. Losing the private key means existing installs can't verify later updates, so keep the keychain item backed up.
-
-To check them without releasing, run the **Build** workflow by hand with the current version; the signed zip is kept as the run's artifact. Locally, `SKIP_NOTARIZE=1 scripts/sign-and-notarize.sh path/to/Container.app out.zip` signs with your keychain's Developer ID certificate, and `NOTARY_PROFILE=<profile>` (from `xcrun notarytool store-credentials`) notarizes too.
-
 ## Architecture
 
 ```
