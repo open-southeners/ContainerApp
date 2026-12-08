@@ -187,6 +187,17 @@ final class ContainersViewModel {
     /// Result of the last pull, tag, push, save, load or build, e.g. "Pulled nginx:latest".
     var imageActionResult: String?
 
+    // MARK: Run container state
+
+    /// Whether the Run Container sheet is showing.
+    var isRunSheetPresented = false
+    /// The Run Container sheet's fields; kept until a run succeeds.
+    var runDraft = ContainerRunDraft()
+    /// The run in progress, with its image fetch progress; nil when none is.
+    var containerLaunch: ContainerLaunch?
+    /// Why the last run failed, shown in the sheet.
+    var runError: String?
+
     // MARK: Disk usage and DNS (Settings)
 
     /// `container system df`; nil until loaded or while the system is stopped.
@@ -1848,6 +1859,60 @@ final class ContainersViewModel {
             }
             fileDropNotice = notice
             return outcome
+        }
+    }
+
+    // MARK: Run container
+
+    /// Opens the Run Container sheet, filled in for `image` when one is given (unless a
+    /// run is already going, which the sheet then shows).
+    func openRunSheet(image: String? = nil) {
+        isRunSheetPresented = true
+        guard containerLaunch == nil else { return }
+        runError = nil
+        if let image {
+            runDraft = ContainerRunDraft(
+                image: Self.shortReference(image),
+                existingNames: Set(containers.map(\.id))
+            )
+        }
+    }
+
+    /// Creates and starts a container from `request`, with progress in
+    /// `containerLaunch`. On success closes the sheet, clears its fields and selects
+    /// the new container; on failure keeps the sheet open with `runError`. One run at a
+    /// time: returns nil without running while another goes.
+    @discardableResult
+    func runContainer(_ request: ContainerRunRequest) async -> String? {
+        guard containerLaunch == nil else { return nil }
+        let launchID = UUID()
+        containerLaunch = ContainerLaunch(id: launchID, request: request)
+        runError = nil
+        defer { if containerLaunch?.id == launchID { containerLaunch = nil } }
+        let progress: ImageProgressHandler = { [weak self] update in
+            Task { @MainActor in
+                guard self?.containerLaunch?.id == launchID else { return }
+                self?.containerLaunch?.progress = update
+            }
+        }
+        do {
+            let id = try await runtime.runContainer(request, progress: progress)
+            errorMessage = nil
+            isRunSheetPresented = false
+            runDraft = ContainerRunDraft()
+            await refresh()
+            if ![.all, .running].contains(sidebarSelection) { sidebarSelection = .all }
+            selectedContainerID = id
+            return id
+        } catch {
+            runError = (error as? ContainerRuntimeError)?.errorDescription ?? error.localizedDescription
+            switch error as? ContainerRuntimeError {
+            case .systemNotRunning, .cliNotFound: handle(error)
+            default:
+                // A hidden sheet can't show it; the dashboard's banner can.
+                if !isRunSheetPresented { errorMessage = runError }
+            }
+            return nil
         }
     }
 

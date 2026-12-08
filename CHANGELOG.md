@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Run containers**, like `container run -d`: **Run Container** in the toolbar (⇧⌘N), or **Run** on an image's panel and right-click menu, opens a sheet that creates a container from an image and starts it, pulling the image first when it isn't on this Mac. Set its name, platform (including amd64 images under Rosetta), command, entrypoint, working directory and user; publish ports (`8080` → `80`, `/udp`, or `127.0.0.1:` to keep a port local); mount folders from this Mac or volumes (created if they don't exist, `:ro` for read-only); add environment variables and labels; pick a network; give it its own CPUs and memory instead of the system's defaults; and turn on `--rm`, `--init`, `--read-only`, `--rosetta`, `--ssh` or `--virtualization`. The sheet shows the equivalent `container run` command to copy, and the image download's progress while it starts; the new container is selected once it runs.
+
 ## [1.9.0] - 2026-12-08
 
 ### Added

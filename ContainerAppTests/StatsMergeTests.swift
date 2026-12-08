@@ -227,6 +227,7 @@ final class TrackedMockRuntime: ContainerRuntime, @unchecked Sendable {
     func stop(id: String) async throws {}
     func kill(id: String) async throws {}
     func delete(id: String) async throws {}
+    func runContainer(_ request: ContainerRunRequest, progress: @escaping ImageProgressHandler) async throws -> String { request.name ?? "run" }
     func prunePreview(_ kind: PruneKind) async throws -> PrunePreview { PrunePreview(kind: kind, candidates: []) }
     func startSystem() async throws {}
     func stopSystem() async throws {}

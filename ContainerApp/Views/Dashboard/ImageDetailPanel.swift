@@ -27,7 +27,7 @@ enum ImageDetailTab: String, CaseIterable, Hashable {
 
 /// Detail panel shown below the image table for the selected image, laid out like
 /// the container panel. Header: name, tag and in-use badges on the left; on the right
-/// the view buttons (Overview, Environment), then Tag, Push, Save and Delete. Body: the selected view.
+/// the view buttons (Overview, Environment), then Run, Tag, Push, Save and Delete. Body: the selected view.
 struct ImageDetailPanel: View {
     @Environment(ContainersViewModel.self) private var model
     let image: ImageSummary
@@ -122,6 +122,10 @@ struct ImageDetailPanel: View {
             Divider()
                 .frame(height: 20)
 
+            DetailActionButton(title: "Run", systemImage: "play.fill", iconOnly: iconOnly) {
+                model.openRunSheet(image: image.reference)
+            }
+            .disabled(model.systemStatus != .running)
             DetailActionButton(title: "Tag", systemImage: "tag", iconOnly: iconOnly, action: onTag)
             DetailActionButton(title: "Push", systemImage: "arrow.up.circle", iconOnly: iconOnly) {
                 Task { await model.pushImage(image) }

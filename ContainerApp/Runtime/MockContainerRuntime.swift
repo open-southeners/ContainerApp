@@ -605,6 +605,49 @@ final class MockContainerRuntime: ContainerRuntime {
         await store.start(id: id)
     }
 
+    func runContainer(_ request: ContainerRunRequest, progress: @escaping ImageProgressHandler) async throws -> String {
+        guard !request.image.contains("missing") else { throw ContainerRuntimeError.notFound(id: request.image) }
+        let id = request.name ?? UUID().uuidString.lowercased()
+        if await store.list().contains(where: { $0.id == id }) {
+            throw ContainerRuntimeError.requestFailed(message: "A container named \(id) already exists")
+        }
+        let reference = Self.normalizedReference(request.image)
+        var state = ImageTransferProgress()
+        if !(await store.listImages().contains { $0.reference == reference }) {
+            state.apply([.description("Fetching image"), .setTotalSize(32_000_000)])
+            for step in 1...4 {
+                try await Task.sleep(for: .milliseconds(150))
+                state.apply([.setSize(Int64(step) * 8_000_000)])
+                progress(state)
+            }
+            await store.addImage(Self.image(reference: reference, sizeBytes: 32_000_000))
+        }
+        state.apply([.description("Starting container")])
+        progress(state)
+        try await Task.sleep(for: .milliseconds(300))
+        let ports = request.publishedPorts.map { spec -> String in
+            let parts = spec.split(separator: ":")
+            let host = parts.dropLast().joined(separator: ":")
+            let target = parts.last.map(String.init) ?? ""
+            let proto = target.contains("/") ? "" : "/tcp"
+            return "\(host.contains(":") || host.contains(".") ? host : "0.0.0.0:" + host)->\(target)\(proto)"
+        }
+        await store.add(ContainerSummary(
+            id: id,
+            name: id,
+            image: ContainersViewModel.shortReference(reference),
+            state: .running,
+            status: "Up Less than a second",
+            command: request.arguments.isEmpty ? nil : request.arguments.joined(separator: " "),
+            createdAt: Date(),
+            startedAt: Date(),
+            ports: ports.isEmpty ? nil : ports.joined(separator: ", "),
+            cpus: request.cpus.map(Int.init) ?? 4,
+            imageReference: reference
+        ))
+        return id
+    }
+
     func stop(id: String) async throws {
         try await Task.sleep(for: .milliseconds(200))
         await store.stop(id: id)

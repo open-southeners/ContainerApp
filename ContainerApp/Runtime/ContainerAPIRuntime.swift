@@ -258,6 +258,77 @@ final class ContainerAPIRuntime: ContainerRuntime {
         }
     }
 
+    /// Runs like `container run -d`: the request's fields go through the CLI's own flag
+    /// types and `Utility.containerConfigFromFlags` (which fetches the image, kernel and
+    /// init image, and creates named volumes it doesn't find), then the container is
+    /// created, bootstrapped with no attached stdio and started. A container that fails
+    /// to start is deleted again, as the CLI does.
+    func runContainer(_ run: ContainerRunRequest, progress: @escaping ImageProgressHandler) async throws -> String {
+        try await request(id: run.image) {
+            let config = try await systemConfig()
+            let log = Logger(label: "com.opensoutheners.ContainerApp.run")
+            let id = Utility.createContainerID(name: run.name)
+            guard ManagedContainer.nameValid(id) else {
+                throw ContainerRuntimeError.requestFailed(message: "\(id) isn't a valid container name")
+            }
+            if (try? await client.get(id: id)) != nil {
+                throw ContainerRuntimeError.requestFailed(message: "A container named \(id) already exists")
+            }
+
+            // Every flag type is made with its memberwise init: ArgumentParser exits the
+            // process when a property of one made with plain `init()` is read.
+            let process = Flags.Process(
+                cwd: run.workingDirectory, env: run.environment, envFile: [], gid: nil,
+                interactive: false, tty: false, uid: nil, ulimits: [], user: run.user
+            )
+            let management = Flags.Management(
+                arch: nil, capAdd: [], capDrop: [], cidfile: "", detach: true,
+                dns: Flags.DNS(domain: nil, nameservers: [], options: [], searchDomains: []), dnsDisabled: false, entrypoint: run.entrypoint,
+                initImage: nil, kernel: nil, kernelArgs: [], labels: run.labels,
+                maskedPaths: [], mounts: [], name: run.name, networks: run.networks,
+                os: nil, platform: run.platform, publishPorts: run.publishedPorts,
+                publishSockets: [], readOnly: run.readOnly, readonlyPaths: [],
+                remove: run.removeWhenStopped, rosetta: run.rosetta, runtime: nil,
+                ssh: run.forwardSSHAgent, shmSize: nil, tmpFs: [], useInit: run.useInit,
+                virtualization: run.virtualization, volumes: run.volumes
+            )
+            try management.validate()
+
+            let tracker = ProgressTracker(progress)
+            await tracker.send([.description("Fetching image")])
+            let (configuration, kernel, initImage) = try await Utility.containerConfigFromFlags(
+                id: id, image: run.image, arguments: run.arguments,
+                process: process, management: management,
+                resource: Flags.Resource(cpus: run.cpus, memory: run.memory),
+                registry: Flags.Registry(scheme: "https"),
+                imageFetch: Flags.ImageFetch(maxConcurrentDownloads: 3),
+                containerSystemConfig: config,
+                progressUpdate: tracker.handler,
+                log: log
+            )
+
+            await tracker.send([.description("Starting container")])
+            try await client.create(
+                configuration: configuration,
+                options: ContainerCreateOptions(autoRemove: run.removeWhenStopped),
+                kernel: kernel,
+                initImage: initImage
+            )
+            do {
+                var dynamicEnv: [String: String] = [:]
+                if let socket = ProcessInfo.processInfo.environment["SSH_AUTH_SOCK"] {
+                    dynamicEnv["SSH_AUTH_SOCK"] = socket
+                }
+                let started = try await client.bootstrap(id: id, stdio: [nil, nil, nil], dynamicEnv: dynamicEnv)
+                try await started.start()
+            } catch {
+                try? await client.delete(id: id)
+                throw error
+            }
+            return id
+        }
+    }
+
     /// Sends the stop signal and waits up to 5 seconds before killing,
     /// like `container stop <id>`.
     func stop(id: String) async throws {
@@ -968,6 +1039,7 @@ private actor ProgressTracker {
     private func receive(_ events: [ProgressUpdateEvent]) {
         send(events.compactMap { event -> ImageTransferProgress.Event? in
             switch event {
+            case .setDescription(let text): .description(text)
             case .addSize(let value): .addSize(value)
             case .setSize(let value): .setSize(value)
             case .addTotalSize(let value): .addTotalSize(value)

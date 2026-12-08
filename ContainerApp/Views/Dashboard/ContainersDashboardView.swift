@@ -57,13 +57,14 @@ struct ContainersDashboardView: View {
 
             // Primary / trailing actions
             ToolbarItemGroup(placement: .primaryAction) {
-                // Phase-4 placeholder — always disabled
                 Button {
-                    // TODO: Phase 4 — implement Run Container
+                    model.openRunSheet()
                 } label: {
                     Label("Run Container", systemImage: "play.circle.fill")
                 }
-                .disabled(true)
+                .help("Create a container from an image and start it")
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(model.systemStatus != .running && model.containerLaunch == nil)
 
                 if model.sidebarSelection == .images {
                     Button {
@@ -137,6 +138,9 @@ struct ContainersDashboardView: View {
         }
         .sheet(isPresented: $model.isBuildSheetPresented) {
             BuildImageSheet()
+        }
+        .sheet(isPresented: $model.isRunSheetPresented) {
+            RunContainerSheet()
         }
         .sheet(isPresented: $isPullingImage) {
             PullImageSheet()

@@ -229,6 +229,10 @@ private final class FailingStopMockRuntime: ContainerRuntime {
         try await inner.delete(id: id)
     }
 
+    func runContainer(_ request: ContainerRunRequest, progress: @escaping ImageProgressHandler) async throws -> String {
+        try await inner.runContainer(request, progress: progress)
+    }
+
     func prunePreview(_ kind: PruneKind) async throws -> PrunePreview {
         try await inner.prunePreview(kind)
     }
