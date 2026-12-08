@@ -106,6 +106,46 @@ struct ViewSnapshotTests {
         try await snapshot(PruneSheet(kind: kind), model: model, size: nil, named: "prune-\(kind.id)")
     }
 
+    // MARK: Build sheet
+
+    @Test("Build Image sheet filled in for a dropped Dockerfile")
+    func buildSheetForm() async throws {
+        let model = try await makeModel(section: .images)
+        // A fixed path, so the fields read the same on every machine.
+        let folder = URL(filePath: "/tmp/ContainerAppSnapshots/web", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let dockerfile = folder.appending(path: "Dockerfile.dev")
+        try "FROM alpine\n".write(to: dockerfile, atomically: true, encoding: .utf8)
+        model.openBuildSheet(dockerfile: dockerfile)
+        model.buildDraft.buildArgs = "VERSION=1.4\nDEBUG=1"
+        try await snapshot(BuildImageSheet(), model: model, size: nil, named: "build-form")
+    }
+
+    @Test("Build Image sheet showing a finished build's output")
+    func buildSheetOutput() async throws {
+        let model = try await makeModel(section: .images)
+        var build = ImageBuild(
+            id: UUID(),
+            request: ImageBuildRequest(
+                contextDirectory: URL(filePath: "/tmp/web"), dockerfile: URL(filePath: "/tmp/web/Dockerfile"),
+                tag: "web:dev"
+            )
+        )
+        build.output.feed(Data("""
+            [+] Building 2.4s (6/6) FINISHED
+             => [internal] load build definition from Dockerfile                       0.0s
+             => => transferring dockerfile: 110B                                       0.0s
+             => [internal] load .dockerignore                                          0.0s
+             => [linux/arm64 1/2] FROM docker.io/library/alpine:3.23                    0.3s
+             => [linux/arm64 2/2] RUN apk add --no-cache curl                          2.0s
+             => exporting to oci image format                                          0.1s
+
+            """.utf8))
+        build.status = .succeeded(reference: "docker.io/library/web:dev")
+        model.imageBuild = build
+        try await snapshot(BuildImageSheet(), model: model, size: nil, named: "build-output")
+    }
+
     // MARK: Settings
 
     @Test("Settings → System")

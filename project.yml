@@ -27,6 +27,11 @@ packages:
   SwiftSystem:
     url: https://github.com/apple/swift-system.git
     from: 1.6.4
+  # Already a dependency of apple/container; named here for the event loop group the
+  # image builder's connection runs on (ContainerBuild's `Builder`).
+  SwiftNIO:
+    url: https://github.com/apple/swift-nio.git
+    from: 2.105.3
   # In-app updates from the appcast each release publishes (see scripts/make-appcast.py).
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
@@ -67,6 +72,13 @@ targets:
         product: ContainerPersistence
       - package: Container
         product: TerminalProgress
+      # Image builds (`container build`): the BuildKit client and the content store it reads.
+      - package: Container
+        product: ContainerBuild
+      - package: Container
+        product: ContainerImagesService
+      - package: SwiftNIO
+        product: NIOPosix
       - package: SwiftSystem
         product: SystemPackage
       - package: Sparkle

@@ -45,7 +45,8 @@ suite with `-only-testing:ContainerAppTests/<SuiteOrTestName>`.
   bundle as a folder reference.
 - `ContainerAPIRuntimeIntegrationTests` — gated behind a synchronous availability check
   (CLI present **and** `container system status` exits 0); skips cleanly otherwise and creates
-  real scratch containers when it runs. **Never prune there** (calling `prune(_:)` with a
+  real scratch containers when it runs (and builds a throwaway image, starting the BuildKit
+  builder container if it isn't running, then deletes only that image). **Never prune there** (calling `prune(_:)` with a
   real preview, or `pruneImages()`): that deletes every stopped container or dangling image on
   the developer's machine, not just the test's. `prunePreview` is read-only and fine.
 - `ViewSnapshotTests` — pixel snapshots (swift-snapshot-testing, a **test-only** package) of the
@@ -303,18 +304,36 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
     (takes a `UserDefaults` instance at init; tests use a suite-named instance). Knows paths only;
     reparsing into `ComposeProject` values is the view model's responsibility.
 
-- **Adding compose projects from outside the app** — every way in goes through
-  `ContainersViewModel.openComposeFiles(_:)`, which checks the items with the pure
-  `ComposeDropResolver` (any YAML with `services:`; a folder's `compose.yaml`, `compose.yml`,
-  `docker-compose.yaml` or `docker-compose.yml`, in that order) off the main actor and puts why
-  anything was skipped in `composeDropNotice`. The ways in: drops on the dashboard window
-  (`composeFileDropTarget()`); the Dock icon and Open With (`CFBundleDocumentTypes` at
-  **Alternate** rank, so Container never becomes the default app for YAML or folders); the
-  Finder service **Add Compose Project to Container** (`NSServices`); and the Shortcuts action
-  `AddComposeProjectIntent` (`Intents/`, which gets the view model through
-  `AppDependencyManager`). `ComposeFileReceiver` handles the Dock and service paths: it replaces
-  AppKit's open-documents Apple event handler at will-finish-launching, because SwiftUI's
-  `onOpenURL` passes on only the first of several files.
+- **Files from outside the app** — every way in goes through
+  `ContainersViewModel.openFiles(_:kinds:)`, which sorts the items with the pure
+  `FileDropResolver` off the main actor: compose files (any YAML with `services:`; a folder's
+  `compose.yaml`, `compose.yml`, `docker-compose.yaml` or `docker-compose.yml`, in that order)
+  are registered as projects, and the first Dockerfile (matched by name, `DockerfileName`; a
+  folder's `Dockerfile` or `Containerfile` when it has no compose file) opens the Build Image
+  sheet filled in. `kinds` limits it to one kind for the services and Shortcuts actions; why
+  anything was skipped goes in `fileDropNotice`. The ways in: drops on the dashboard window
+  (`fileDropTarget()`); the Dock icon and Open With (`CFBundleDocumentTypes` at **Alternate**
+  rank, so Container never becomes a default app); the Finder services **Add Compose Project
+  to Container** and **Build Image with Container** (`NSServices`); and the Shortcuts actions
+  `AddComposeProjectIntent` and `BuildImageIntent` (`Intents/`, which get the view model
+  through `AppDependencyManager`). `FileReceiver` handles the Dock and service paths: it
+  replaces AppKit's open-documents Apple event handler at will-finish-launching, because
+  SwiftUI's `onOpenURL` passes on only the first of several files. A plain `Dockerfile` is
+  typed `public.data` (no UTI can match a file name), so the Dockerfile document type and the
+  build service accept any data; `com.docker.dockerfile` is imported for `.dockerfile` /
+  `.containerfile`.
+- **Image builds** — `buildImage(_:events:)` runs `container build` in-process with Apple's
+  `ContainerBuild` library: `Builder.start` (starts or recreates the `buildkit` container with
+  the system's `[build]` and `[container.dns]` defaults), `ContainerClient.dial` to the shim on
+  vsock 8088 (retried for up to 5 minutes, as the CLI does), `Builder.build` with an `oci`
+  export into `<appRoot>/builder/<id>/out.tar`, then `ClientImage.load`, `unpack` and `tag`.
+  BuildKit only writes progress for a terminal (`progress=tty`; nil sends it to the app's
+  stderr), so the build gets a `Terminal` over a pipe and `BuildOutputScreen` replays its
+  cursor-up / erase sequences into plain lines. The builder's event loops shut down on success;
+  the runtime shuts them down after a failure. Dockerfiles over 16 KB are refused, as the CLI
+  does (apple/container#735). The view model keeps one build at a time in `imageBuild`
+  (events go through an `AsyncStream` to keep their order); `BuildImageSheet` shows the form
+  (`ImageBuildDraft`) or the output, and `ImageBuildBanner` a build whose sheet is hidden.
 
 ## CLI facts worth knowing
 

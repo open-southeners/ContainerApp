@@ -170,13 +170,21 @@ final class ContainersViewModel {
     var pruneSummary: String?
     /// Why some dropped or opened items weren't added as Compose projects; shown
     /// briefly over the dashboard. Nil when there's nothing to say.
-    var composeDropNotice: String?
+    var fileDropNotice: String?
     /// Bumped by each `openComposeFiles(_:)`, so a slow one finishing after a newer
     /// one is ignored.
-    private var composeDropGeneration = 0
+    private var fileDropGeneration = 0
     /// The pull, push or load running now, with its progress; nil when none is.
     var imageTransfer: ImageTransfer?
-    /// Result of the last pull, tag, push, save or load, e.g. "Pulled nginx:latest".
+    /// Whether the Build Image sheet is showing.
+    var isBuildSheetPresented = false
+    /// The Build Image sheet's fields; kept between openings, filled in by drops.
+    var buildDraft = ImageBuildDraft()
+    /// The running build, or the last one until the sheet goes back to its form.
+    var imageBuild: ImageBuild?
+    /// The running build's task, for `cancelBuild()`.
+    private var buildTask: Task<Result<String, any Error>, Never>?
+    /// Result of the last pull, tag, push, save, load or build, e.g. "Pulled nginx:latest".
     var imageActionResult: String?
 
     // MARK: Disk usage and DNS (Settings)
@@ -1781,39 +1789,135 @@ final class ContainersViewModel {
         Task { await reloadComposeProjects() }
     }
 
-    /// Adds the compose files and project folders dropped on the dashboard window or
-    /// the Dock icon, or opened with Container from Finder: checks them with
-    /// `ComposeDropResolver` off the main actor, registers the valid ones and shows the
+    /// Takes the files and folders dropped on the dashboard window or the Dock icon,
+    /// opened with Container from Finder or sent by a Finder service: checks them with
+    /// `FileDropResolver` off the main actor, registers the compose files and shows the
     /// Compose page with the last one selected (one already registered is just
-    /// selected). Why anything else was skipped goes in `composeDropNotice`.
+    /// selected), and opens the Build Image sheet filled in for the first Dockerfile.
+    /// Why anything else was skipped goes in `fileDropNotice`.
     ///
-    /// - Returns: A `Task` with what was added and skipped, or nil when no file URL
-    ///   was given.
+    /// - Parameter kinds: What to take: compose files only for the Add Compose Project
+    ///   service and Shortcuts action, Dockerfiles only for the Build Image service.
+    /// - Returns: A `Task` with what was used and skipped, or nil when no file URL was
+    ///   given.
     @discardableResult
-    func openComposeFiles(_ urls: [URL]) -> Task<ComposeDropResolver.Outcome, Never>? {
+    func openFiles(_ urls: [URL], kinds: FileDropResolver.Kinds = .all) -> Task<FileDropResolver.Outcome, Never>? {
         let fileURLs = urls.filter(\.isFileURL)
         guard !fileURLs.isEmpty else { return nil }
-        composeDropGeneration += 1
-        let generation = composeDropGeneration
+        fileDropGeneration += 1
+        let generation = fileDropGeneration
         return Task {
             // Reading and parsing can be slow on a network volume.
             let outcome = await Task.detached(priority: .userInitiated) {
-                ComposeDropResolver.resolve(fileURLs)
+                FileDropResolver.resolve(fileURLs, kinds: kinds)
             }.value
             outcome.accepted.forEach(composeStore.add)
             if !outcome.accepted.isEmpty {
                 await reloadComposeProjects()
             }
-            // A newer drop landed while this one was reading: its notice and
-            // selection win, but what this one found is still added.
-            guard generation == composeDropGeneration else { return outcome }
-            composeDropNotice = ComposeDropResolver.message(for: outcome)
+            // A newer drop landed while this one was reading: its notice, selection and
+            // sheet win, but what this one found is still added.
+            guard generation == fileDropGeneration else { return outcome }
+            var notice = FileDropResolver.message(for: outcome)
             if let last = outcome.accepted.last {
                 sidebarSelection = .compose
                 selectedComposeProjectID = last.standardizedFileURL.path
             }
+            if let dockerfile = outcome.dockerfiles.first {
+                if !openBuildSheet(dockerfile: dockerfile) {
+                    notice = "A build is running. Open the Build Image sheet again once it ends."
+                }
+            }
+            fileDropNotice = notice
             return outcome
         }
+    }
+
+    // MARK: Image builds
+
+    /// Opens the Build Image sheet, filled in for `dockerfile` when one is given, and
+    /// shows the Images page. While a build runs the sheet shows it instead, and a
+    /// Dockerfile isn't taken: returns false then.
+    @discardableResult
+    func openBuildSheet(dockerfile: URL? = nil) -> Bool {
+        sidebarSelection = .images
+        isBuildSheetPresented = true
+        if imageBuild?.isRunning == true { return dockerfile == nil }
+        // A finished build's output gives way to the form.
+        imageBuild = nil
+        if let dockerfile {
+            buildDraft = ImageBuildDraft(dockerfile: dockerfile)
+        }
+        return true
+    }
+
+    /// Clears a finished build so the sheet shows the form again, keeping its fields.
+    func dismissFinishedBuild() {
+        guard imageBuild?.isRunning != true else { return }
+        imageBuild = nil
+    }
+
+    /// Builds `request`, streaming its output into `imageBuild`; on success selects the
+    /// new image on the Images page and reports it in `imageActionResult`. One build at
+    /// a time: returns nil without building while another runs.
+    ///
+    /// - Returns: The built image's reference, or nil when it failed or was cancelled
+    ///   (`imageBuild.status` says which).
+    @discardableResult
+    func buildImage(_ request: ImageBuildRequest) async -> String? {
+        guard imageBuild?.isRunning != true else { return nil }
+        let id = UUID()
+        imageBuild = ImageBuild(id: id, request: request)
+        // Events arrive on the builder's threads; a stream keeps them in order.
+        let (stream, continuation) = AsyncStream.makeStream(of: ImageBuildEvent.self)
+        let runtime = runtime
+        let work = Task { () -> Result<String, any Error> in
+            defer { continuation.finish() }
+            do {
+                return .success(try await runtime.buildImage(request) { continuation.yield($0) })
+            } catch {
+                return .failure(error)
+            }
+        }
+        buildTask = work
+        for await event in stream {
+            guard imageBuild?.id == id else { continue }
+            switch event {
+            case .step(let step): imageBuild?.step = step
+            case .output(let data): imageBuild?.output.feed(data)
+            }
+        }
+        let result = await work.value
+        if buildTask == work { buildTask = nil }
+        guard imageBuild?.id == id else { return nil }
+        switch result {
+        case .success(let reference):
+            imageBuild?.status = .succeeded(reference: reference)
+            imageActionResult = "Built \(Self.shortReference(reference))"
+            errorMessage = nil
+            await refresh()
+            sidebarSelection = .images
+            selectedImageID = images.first { $0.reference == reference }?.id
+            return reference
+        case .failure(let error):
+            if work.isCancelled || error is CancellationError {
+                imageBuild?.status = .cancelled
+            } else {
+                let message = (error as? ContainerRuntimeError)?.errorDescription ?? error.localizedDescription
+                imageBuild?.status = .failed(message: message)
+                // A stopped system also changes the dashboard, as any other call would.
+                switch error as? ContainerRuntimeError {
+                case .systemNotRunning, .cliNotFound: handle(error)
+                default: break
+                }
+            }
+            return nil
+        }
+    }
+
+    /// Stops the running build; it ends as cancelled.
+    func cancelBuild() {
+        buildTask?.cancel()
     }
 
     /// Removes `project` from the registered path list and immediately refreshes the list.

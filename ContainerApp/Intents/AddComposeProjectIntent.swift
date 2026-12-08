@@ -42,7 +42,7 @@ struct AddComposeProjectIntent: AppIntent {
         let report = try await Self.add(
             files.compactMap(\.fileURL), startingServices: startServices, in: model
         )
-        ComposeFileReceiver.showDashboard()
+        FileReceiver.showDashboard()
         return .result(dialog: "\(report)")
     }
 
@@ -52,12 +52,12 @@ struct AddComposeProjectIntent: AppIntent {
     static func add(
         _ urls: [URL], startingServices: Bool, in model: ContainersViewModel
     ) async throws -> String {
-        guard let outcome = await model.openComposeFiles(urls)?.value else {
-            throw ComposeIntentError("Pick compose files or folders saved on this Mac.")
+        guard let outcome = await model.openFiles(urls, kinds: .compose)?.value else {
+            throw ContainerIntentError("Pick compose files or folders saved on this Mac.")
         }
         guard !outcome.accepted.isEmpty else {
-            throw ComposeIntentError(
-                ComposeDropResolver.message(for: outcome) ?? "Nothing could be added.")
+            throw ContainerIntentError(
+                FileDropResolver.message(for: outcome) ?? "Nothing could be added.")
         }
         let projects = outcome.accepted.compactMap { url in
             model.composeProjects.first { $0.id == url.standardizedFileURL.path }
@@ -79,15 +79,15 @@ struct AddComposeProjectIntent: AppIntent {
         } else {
             report = "Added \(names)."
         }
-        if let skipped = ComposeDropResolver.message(for: outcome) {
-            report += " " + skipped.replacingOccurrences(of: " The others were added.", with: "")
+        if let skipped = FileDropResolver.message(for: outcome) {
+            report += " " + skipped.replacingOccurrences(of: " The others were used.", with: "")
         }
         return report
     }
 }
 
 /// An error a Shortcuts action shows as is.
-struct ComposeIntentError: Error, CustomLocalizedStringResourceConvertible {
+struct ContainerIntentError: Error, CustomLocalizedStringResourceConvertible {
     let message: String
 
     init(_ message: String) {
@@ -97,7 +97,7 @@ struct ComposeIntentError: Error, CustomLocalizedStringResourceConvertible {
     var localizedStringResource: LocalizedStringResource { "\(message)" }
 }
 
-/// Puts the action in Spotlight and the Shortcuts app without making a shortcut first.
+/// Puts the actions in Spotlight and the Shortcuts app without making a shortcut first.
 struct ContainerAppShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -105,6 +105,12 @@ struct ContainerAppShortcuts: AppShortcutsProvider {
             phrases: ["Add a Compose project to \(.applicationName)"],
             shortTitle: "Add Compose Project",
             systemImageName: "square.stack.3d.up"
+        )
+        AppShortcut(
+            intent: BuildImageIntent(),
+            phrases: ["Build an image with \(.applicationName)"],
+            shortTitle: "Build Image",
+            systemImageName: "hammer"
         )
     }
 }

@@ -243,6 +243,7 @@ final class TrackedMockRuntime: ContainerRuntime, @unchecked Sendable {
     func pushImage(reference: String, progress: @escaping ImageProgressHandler) async throws {}
     func saveImages(references: [String], to url: URL) async throws {}
     func loadImages(from url: URL, progress: @escaping ImageProgressHandler) async throws -> [String] { [] }
+    func buildImage(_ request: ImageBuildRequest, events: @escaping ImageBuildEventHandler) async throws -> String { request.tag }
     func deleteImage(reference: String) async throws {}
     func pruneImages() async throws -> Int64 { 0 }
     func listVolumes() async throws -> [VolumeSummary] { [] }
