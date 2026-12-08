@@ -10,7 +10,7 @@
 
 <table align="center">
   <tr>
-    <td><img src="docs/images/menu-bar.png" width="270" alt="The menu-bar popover: container system CPU and memory, running containers with their CPU use, stopped containers"></td>
+    <td><img src="docs/images/menu-bar.png" width="270" alt="The menu-bar popover: CPU, memory and disk use, running containers with their CPU use, stopped containers"></td>
     <td><img src="docs/images/dashboard.png" width="485" alt="The dashboard window: the grouped sidebar with counts and the container system status, the containers list, and the Stats tab of a running container"></td>
   </tr>
 </table>
