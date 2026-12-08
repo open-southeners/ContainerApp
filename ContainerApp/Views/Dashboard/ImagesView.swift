@@ -32,6 +32,7 @@ struct ImagesView: View {
 
                 PruneSummaryBanner()
                 ImageTransferBanner()
+                ImageBuildBanner()
                 ImageResultBanner()
 
                 if model.images.isEmpty {

@@ -1,10 +1,15 @@
 import ContainerAPIClient
+import ContainerBuild
+import ContainerImagesServiceClient
 import ContainerizationError
 import ContainerizationExtras
 import ContainerizationOCI
 import ContainerPersistence
 import ContainerResource
+import ContainerizationOS
 import Foundation
+import Logging
+import NIOPosix
 import SystemPackage
 import TerminalProgress
 
@@ -663,6 +668,155 @@ final class ContainerAPIRuntime: ContainerRuntime {
                 try await image.unpack(platform: nil, progressUpdate: tracker.handler)
             }
             return result.images.map(\.reference)
+        }
+    }
+
+    // MARK: - Image builds
+
+    /// The vsock port the builder shim listens on (`container build --vsock-port`).
+    private static let builderPort: UInt32 = 8088
+    /// The CLI rejects larger Dockerfiles before building (apple/container#735).
+    private static let maxDockerfileBytes = 16 * 1024
+
+    /// Builds like `container build -f <dockerfile> -t <tag> <context>` with the default
+    /// OCI output: starts BuildKit (`Builder.start`, with the system's `[container.dns]`
+    /// and `[build]` defaults), dials it, builds, then loads the archive it exports into
+    /// the image store, unpacks it and tags it. BuildKit's progress is written for a
+    /// terminal, so it goes through a pipe the build treats as one (see
+    /// `BuildOutputScreen`).
+    func buildImage(_ build: ImageBuildRequest, events: @escaping ImageBuildEventHandler) async throws -> String {
+        try await request {
+            let config = try await systemConfig()
+            let log = Logger(label: "com.opensoutheners.ContainerApp.build")
+
+            let dockerfile = try Data(contentsOf: build.dockerfile)
+            guard dockerfile.count < Self.maxDockerfileBytes else {
+                throw ContainerRuntimeError.requestFailed(
+                    message: "The Dockerfile is \(dockerfile.count) bytes; the builder takes at most 16 KB (apple/container#735)")
+            }
+            let dockerignore = try? Data(contentsOf: URL(filePath: build.dockerfile.path(percentEncoded: false) + ".dockerignore"))
+            let platforms: [ContainerizationOCI.Platform] = try {
+                if !build.platforms.isEmpty { return try build.platforms.map { try ContainerizationOCI.Platform(from: $0) } }
+                if let fromEnvironment = try DefaultPlatform.fromEnvironment(log: log) { return [fromEnvironment] }
+                return [try ContainerizationOCI.Platform(from: "linux/arm64")]
+            }()
+            let tag = try ClientImage.normalizeReference(build.tag, containerSystemConfig: config)
+
+            let startProgress: ProgressUpdateHandler = { updates in
+                for case .setDescription(let text) in updates { events(.step(text)) }
+            }
+            events(.step("Starting builder"))
+            let (builder, threads) = try await connectBuilder(config: config, log: log, progress: startProgress)
+            // The builder shuts its event loops down after a build that completes; this
+            // covers one that fails (a second shutdown just throws).
+            defer { Task.detached { try? await threads.shutdownGracefully() } }
+
+            let health = try await ClientHealthCheck.ping(timeout: .seconds(10))
+            let buildID = UUID().uuidString
+            let exportFolder = health.appRoot
+                .appendingPathComponent(Builder.builderResourceDir)
+                .appendingPathComponent(buildID)
+            try FileManager.default.createDirectory(at: exportFolder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: exportFolder) }
+            let archive = exportFolder.appendingPathComponent("out.tar")
+
+            // The builder writes its output to `terminal.handle`; read it from the pipe as
+            // it comes. A pipe has no window size, so the builder keeps its default width.
+            let pipe = Pipe()
+            let reader = pipe.fileHandleForReading
+            reader.readabilityHandler = { handle in
+                let data = handle.availableData
+                if !data.isEmpty { events(.output(data)) }
+            }
+            defer {
+                reader.readabilityHandler = nil
+                try? pipe.fileHandleForWriting.close()
+                // Whatever was written after the last callback.
+                if let rest = try? reader.readToEnd(), !rest.isEmpty { events(.output(rest)) }
+                try? reader.close()
+            }
+            let terminal = try Terminal(descriptor: pipe.fileHandleForWriting.fileDescriptor, setInitState: false)
+
+            events(.step("Building"))
+            try await builder.build(Builder.BuildConfig(
+                buildID: buildID,
+                contentStore: RemoteContentStoreClient(),
+                buildArgs: build.buildArgs,
+                secrets: [:],
+                ssh: "",
+                contextDir: build.contextDirectory.path(percentEncoded: false),
+                dockerfile: dockerfile,
+                dockerignore: dockerignore,
+                labels: [],
+                noCache: build.noCache,
+                platforms: platforms,
+                terminal: terminal,
+                tags: [tag],
+                target: build.target,
+                quiet: false,
+                exports: [Builder.BuildExport(type: "oci", destination: archive, additionalFields: [:], rawValue: "type=oci")],
+                cacheIn: [],
+                cacheOut: [],
+                pull: false,
+                containerSystemConfig: config
+            ))
+
+            events(.step("Unpacking built image"))
+            let result = try await ClientImage.load(from: archive.path(percentEncoded: false), force: false)
+            guard result.rejectedMembers.isEmpty else {
+                throw ContainerRuntimeError.requestFailed(message: "The built image archive holds invalid entries")
+            }
+            for image in result.images {
+                try Task.checkCancellation()
+                try await image.unpack(platform: nil, progressUpdate: { _ in })
+                _ = try await image.tag(new: tag)
+            }
+            return tag
+        }
+    }
+
+    /// Starts the builder container when needed and connects to its shim, retrying (and
+    /// restarting it) for up to five minutes while BuildKit comes up, as the CLI does.
+    private func connectBuilder(
+        config: ContainerSystemConfig, log: Logger, progress: @escaping ProgressUpdateHandler
+    ) async throws -> (Builder, MultiThreadedEventLoopGroup) {
+        let start: @Sendable () async throws -> Void = {
+            try await Builder.start(
+                cpus: nil, memory: nil, log: log, progressUpdate: progress, containerSystemConfig: config
+            )
+        }
+        try await start()
+        return try await withThrowingTaskGroup(of: (Builder, MultiThreadedEventLoopGroup).self) { group in
+            defer { group.cancelAll() }
+            group.addTask {
+                while true {
+                    try Task.checkCancellation()
+                    let threads = MultiThreadedEventLoopGroup(numberOfThreads: 2)
+                    do {
+                        let socket = try await ContainerClient().dial(id: Builder.builderContainerId, port: Self.builderPort)
+                        let builder = try await Builder(socket: socket, group: threads, logger: log)
+                        // Answers once BuildKit is running.
+                        _ = try await builder.info()
+                        return (builder, threads)
+                    } catch is CancellationError {
+                        try? await threads.shutdownGracefully()
+                        throw CancellationError()
+                    } catch {
+                        try? await threads.shutdownGracefully()
+                        try await start()
+                        // Gives the shim time to listen on vsock.
+                        try await Task.sleep(for: .seconds(5))
+                    }
+                }
+            }
+            group.addTask {
+                try await Task.sleep(for: .seconds(300))
+                throw ContainerRuntimeError.requestFailed(message: "Timed out waiting for the builder to start")
+            }
+            guard let connected = try await group.next() else {
+                throw ContainerRuntimeError.requestFailed(message: "The builder isn't running")
+            }
+            return connected
         }
     }
 

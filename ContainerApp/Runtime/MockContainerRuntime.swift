@@ -902,6 +902,31 @@ final class MockContainerRuntime: ContainerRuntime {
         await store.recordArchive(references, at: url)
     }
 
+    /// Prints a short BuildKit-style log and adds the image. A target named "fail" fails
+    /// the way a broken `RUN` step does.
+    func buildImage(_ request: ImageBuildRequest, events: @escaping ImageBuildEventHandler) async throws -> String {
+        let reference = Self.normalizedReference(request.tag)
+        events(.step("Building"))
+        let steps = [
+            "[internal] load build definition from \(request.dockerfile.lastPathComponent)",
+            "[internal] load .dockerignore",
+            "[1/2] FROM docker.io/library/alpine:3.23",
+            "[2/2] RUN apk add --no-cache curl",
+            "exporting to oci image format",
+        ]
+        for (index, step) in steps.enumerated() {
+            try await Task.sleep(for: .milliseconds(120))
+            events(.output(Data(" => \(step)\n".utf8)))
+            if request.target == "fail", index == 3 {
+                events(.output(Data("ERROR: process \"/bin/sh -c apk add --no-cache curl\" did not complete successfully: exit code: 1\n".utf8)))
+                throw ContainerRuntimeError.requestFailed(message: "failed to solve: exit code: 1")
+            }
+        }
+        events(.step("Unpacking built image"))
+        await store.addImage(Self.image(reference: reference, sizeBytes: 12_400_000))
+        return reference
+    }
+
     func loadImages(from url: URL, progress: @escaping ImageProgressHandler) async throws -> [String] {
         try await Task.sleep(for: .milliseconds(200))
         guard let references = await store.savedArchives[url] else {

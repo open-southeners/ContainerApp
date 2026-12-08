@@ -18,8 +18,11 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<!-- Compose files and project folders, so they can be dropped on the Dock icon or opened
-	     with Container. Alternate rank: Container is never the default app for them. -->
+	<!-- Compose files, Dockerfiles and project folders, so they can be dropped on the Dock icon
+	     or opened with Container. Alternate rank: Container is never the default app for them.
+	     A file named just Dockerfile or Containerfile has no type of its own (macOS calls it
+	     public.data), so Dockerfiles are declared as any data and recognised by name in code
+	     (DockerfileName); other files dropped are turned away with a notice. -->
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -46,9 +49,45 @@
 				<string>public.folder</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Dockerfile</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.docker.dockerfile</string>
+				<string>public.data</string>
+			</array>
+		</dict>
 	</array>
-	<!-- Finder's right-click service (Quick Actions / Services) for compose files and folders.
-	     An NSRequiredContext, even empty, turns it on without a trip to System Settings. -->
+	<!-- app.dockerfile and app.containerfile. Imported: the type belongs to Docker, and
+	     macOS may already know it from another app. -->
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.docker.dockerfile</string>
+			<key>UTTypeDescription</key>
+			<string>Dockerfile</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.plain-text</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>dockerfile</string>
+					<string>containerfile</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+	<!-- Finder's right-click services (Quick Actions / Services) for compose files and Dockerfiles.
+	     An NSRequiredContext, even empty, turns each on without a trip to System Settings. -->
 	<key>NSServices</key>
 	<array>
 		<dict>
@@ -64,6 +103,25 @@
 			<key>NSSendFileTypes</key>
 			<array>
 				<string>public.yaml</string>
+				<string>public.folder</string>
+			</array>
+		</dict>
+		<!-- Dockerfiles and the folders that hold one. Offered for any file, because a
+		     plain Dockerfile is typed as public.data; anything else gets a notice. -->
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Build Image with Container</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>buildImages</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>com.docker.dockerfile</string>
+				<string>public.data</string>
 				<string>public.folder</string>
 			</array>
 		</dict>

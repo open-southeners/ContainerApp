@@ -7,9 +7,9 @@ import SwiftUI
 struct ContainerAppApp: App {
     @State private var model: ContainersViewModel
     @State private var updater = AppUpdater()
-    /// Compose files and folders dropped on the Dock icon, opened from Finder or sent
-    /// with its right-click service.
-    private let composeFiles: ComposeFileReceiver
+    /// Compose files, Dockerfiles and folders dropped on the Dock icon, opened from
+    /// Finder or sent with its right-click services.
+    private let fileReceiver: FileReceiver
 
     init() {
         let model: ContainersViewModel
@@ -46,8 +46,8 @@ struct ContainerAppApp: App {
             model.stopNotifier = notifier
             model.startLivePolling()
         }
-        composeFiles = ComposeFileReceiver { [weak model] urls in
-            model?.openComposeFiles(urls)
+        fileReceiver = FileReceiver { [weak model] urls, kinds in
+            model?.openFiles(urls, kinds: kinds)
         }
         // For the Shortcuts actions (`@Dependency`).
         AppDependencyManager.shared.add(dependency: model)

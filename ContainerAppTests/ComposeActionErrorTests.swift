@@ -270,6 +270,10 @@ private final class FailingStopMockRuntime: ContainerRuntime {
     func saveImages(references: [String], to url: URL) async throws {}
     func loadImages(from url: URL, progress: @escaping ImageProgressHandler) async throws -> [String] { [] }
 
+    func buildImage(_ request: ImageBuildRequest, events: @escaping ImageBuildEventHandler) async throws -> String {
+        try await inner.buildImage(request, events: events)
+    }
+
     func deleteImage(reference: String) async throws {
         try await inner.deleteImage(reference: reference)
     }

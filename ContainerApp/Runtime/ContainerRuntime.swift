@@ -58,6 +58,10 @@ protocol ContainerRuntime: Sendable {
     /// `container image load -i <url>`: imports every image in a tar archive and
     /// unpacks it. Returns the references loaded.
     func loadImages(from url: URL, progress: @escaping ImageProgressHandler) async throws -> [String]
+    /// `container build`: starts the BuildKit builder container if it isn't running,
+    /// builds `request` in it, then loads, unpacks and tags the result. Reports steps
+    /// and BuildKit's output through `events`. Returns the full reference of the image.
+    func buildImage(_ request: ImageBuildRequest, events: @escaping ImageBuildEventHandler) async throws -> String
 
     // MARK: - Volume management
 

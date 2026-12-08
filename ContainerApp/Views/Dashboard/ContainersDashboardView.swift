@@ -74,6 +74,14 @@ struct ContainersDashboardView: View {
                     .disabled(model.systemStatus != .running || model.imageTransfer != nil)
 
                     Button {
+                        model.openBuildSheet()
+                    } label: {
+                        Label("Build Image", systemImage: "hammer")
+                    }
+                    .help("Build an image from a Dockerfile")
+                    .disabled(model.systemStatus != .running && model.imageBuild == nil)
+
+                    Button {
                         ImageArchivePanel.load(model: model)
                     } label: {
                         Label("Load Images", systemImage: "square.and.arrow.up.on.square")
@@ -117,7 +125,7 @@ struct ContainersDashboardView: View {
                 }
             }
         }
-        .composeFileDropTarget()
+        .fileDropTarget()
         .sheet(item: $pruneKind) { kind in
             PruneSheet(kind: kind)
         }
@@ -126,6 +134,9 @@ struct ContainersDashboardView: View {
         }
         .sheet(isPresented: $isCreatingNetwork) {
             NewNetworkSheet()
+        }
+        .sheet(isPresented: $model.isBuildSheetPresented) {
+            BuildImageSheet()
         }
         .sheet(isPresented: $isPullingImage) {
             PullImageSheet()

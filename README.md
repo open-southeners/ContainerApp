@@ -50,7 +50,7 @@ brew install --cask open-southeners/tap/container-app
 - Live logs that follow the output as it's written, with a line filter, pause and the VM's boot log
 - Clickable details on the Overview: ports open in the browser, bind mounts in Finder, the image in Images; the ID and addresses copy
 - Stats for the last minute: CPU, memory, network and disk I/O
-- **Images**: size, whether each image is in use, inspect, delete and prune
+- **Images**: size, whether each image is in use, inspect, delete and prune; pull, tag, push, save, load, and **build** from a Dockerfile with BuildKit's output shown live
 - **Volumes**: size, the containers using each one, create, delete and prune
 - **Networks**: mode, subnet and the containers attached with their addresses; create, delete and prune
 - **Compose**: register compose files, then **Up**, **Build** and stop whole projects or single services (needs `container-compose`)
@@ -60,6 +60,14 @@ A compose file, or the folder that holds one (`compose.yaml`, `compose.yml`, `do
 - Drag it onto the dashboard window or Container's Dock icon, or use **Open With → Container**
 - Right-click it and choose **Add Compose Project to Container** (under **Quick Actions** or **Services**)
 - The **Add Compose Project** Shortcuts action, which can also start the services. To make your own right-click item, create a shortcut that receives files from **Quick Actions** in Finder, add **Add Compose Project** with **Start Services** on, and turn on **Use as Quick Action**
+
+### Building images
+**Build Image** on the Images page builds a Dockerfile in the container system's BuildKit builder (started on first use), like `container build`, and shows its output as it runs. A Dockerfile (`Dockerfile`, `Containerfile`, `Dockerfile.<name>` or `<name>.dockerfile`), or the folder that holds one, opens the sheet filled in from Finder too:
+- Drag it onto the dashboard window or Container's Dock icon, or use **Open With → Container**
+- Right-click it and choose **Build Image with Container** (under **Quick Actions** or **Services**)
+- The **Build Image** Shortcuts action builds it under the name you give and returns the image's name
+
+A plain `Dockerfile` has no file type macOS knows, so Container is offered for any file in **Open With** and the right-click menu (never as the default app) and turns away anything that isn't a Dockerfile.
 
 ### Settings (⌘,)
 - **General**: custom CLI paths, Docker aliases and About; **System**: `config.toml`; **Storage**: disk usage and pruning; **DNS**: local domains
@@ -160,13 +168,13 @@ ContainerApp/
   Models/                        # ContainerSummary, ContainerState, ContainerStats, …
   Runtime/                       # ContainerRuntime + ComposeRuntime protocols + API/CLI/mock implementations
   ViewModels/ContainersViewModel.swift
-  Intents/                       # Shortcuts actions (Add Compose Project)
+  Intents/                       # Shortcuts actions (Add Compose Project, Build Image)
   Views/
     MenuBar/                     # popover views
     Dashboard/                   # window views (sidebar, table, detail panel, tabs, images, compose, settings)
     About/                       # About Container window
     Shared/                      # ErrorBannerView, EmptyStateView, state colours
-  Utilities/                     # TerminalLauncher, ComposeFileParser, ComposeProjectStore, ComposeFileReceiver
+  Utilities/                     # TerminalLauncher, ComposeFileParser, ComposeProjectStore, FileDropResolver, FileReceiver
 ContainerWidgets/                # WidgetKit extension (sandboxed): widgets, timeline providers, intents
 Shared/                          # WidgetSnapshot and the App Group folder, compiled into the app and the widgets
 ContainerAppTests/               # Swift Testing suites

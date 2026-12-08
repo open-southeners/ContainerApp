@@ -188,6 +188,40 @@ struct ContainerAPIRuntimeIntegrationTests {
         }
     }
 
+    // MARK: - Test: Image build
+
+    /// Builds a throwaway image from a two-line Dockerfile in the BuildKit builder
+    /// (started on demand), checks it's listed and that the output was captured, then
+    /// deletes that one image. Nothing else is deleted or pruned.
+    @Test("buildImage builds, tags and lists an image", .timeLimit(.minutes(10)))
+    func buildImage() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: "ContainerAppBuildTest-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let dockerfile = folder.appending(path: "Dockerfile")
+        try "FROM alpine:3.23\nARG MSG=unset\nRUN echo \"$MSG\" > /msg\nCMD [\"cat\", \"/msg\"]\n"
+            .write(to: dockerfile, atomically: true, encoding: .utf8)
+
+        let tag = "\(uniqueContainerName(suffix: "build")):1"
+        let request = ImageBuildRequest(
+            contextDirectory: folder, dockerfile: dockerfile, tag: tag,
+            platforms: ["linux/arm64"], buildArgs: ["MSG=hello"], noCache: true
+        )
+        let collected = BuildEventCollector()
+        let reference = try await runtime.buildImage(request) { collected.add($0) }
+        defer { runCLI(["image", "delete", reference]) }
+
+        #expect(reference.hasSuffix(tag))
+        let images = try await runtime.listImages()
+        #expect(images.contains { $0.reference == reference }, "The built image should be listed")
+        let events = collected.events
+        #expect(events.contains(.step("Unpacking built image")))
+        var screen = BuildOutputScreen()
+        for case .output(let data) in events { screen.feed(data) }
+        #expect(screen.text.contains("RUN echo"), "BuildKit's output should be captured")
+    }
+
     // MARK: - Test: Volume lifecycle
 
     /// Creates, lists, previews and deletes a scratch volume of its own. Only that
@@ -328,4 +362,16 @@ struct ContainerAPIRuntimeIntegrationTests {
         let stillPresent = listAfterDelete.contains(where: { $0.id == name })
         #expect(!stillPresent, "Container '\(name)' should be gone after delete")
     }
+}
+
+/// Collects build events from the builder's threads.
+private final class BuildEventCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [ImageBuildEvent] = []
+
+    func add(_ event: ImageBuildEvent) {
+        lock.withLock { stored.append(event) }
+    }
+
+    var events: [ImageBuildEvent] { lock.withLock { stored } }
 }
