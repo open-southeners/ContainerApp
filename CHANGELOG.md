@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-08
+
 ### Added
 
 - **Disk usage** in the menu bar, its popover and the widgets: the space the container system's images, containers and volumes take (what `container system df` totals), shown below memory. The menu bar item stacks RAM over disk, and the popover and the medium and large widgets add a bar for its share of the drive. It's reread once a minute.
@@ -205,7 +207,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - XcodeGen `project.yml` as the sole source of truth for the Xcode project (`.xcodeproj` is gitignored).
 - App Sandbox disabled; `NSAppleEventsUsageDescription` declared for Terminal scripting.
 
-[Unreleased]: https://github.com/open-southeners/ContainerApp/compare/1.8.0...HEAD
+[Unreleased]: https://github.com/open-southeners/ContainerApp/compare/1.9.0...HEAD
+[1.9.0]: https://github.com/open-southeners/ContainerApp/compare/1.8.0...1.9.0
 [1.8.0]: https://github.com/open-southeners/ContainerApp/compare/1.7.0...1.8.0
 [1.7.0]: https://github.com/open-southeners/ContainerApp/compare/1.6.0...1.7.0
 [1.6.0]: https://github.com/open-southeners/ContainerApp/compare/1.5.1...1.6.0
