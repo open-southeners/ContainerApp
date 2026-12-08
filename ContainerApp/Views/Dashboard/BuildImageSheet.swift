@@ -61,7 +61,10 @@ private struct BuildImageForm: View {
             footer(request: request)
         }
         .task(id: model.buildDraft.dockerfileURL()) { await readDockerfile() }
-        .task { if model.systemSettings == nil { await model.loadSystemSettings() } }
+        .task {
+            if model.systemSettings == nil { await model.loadSystemSettings() }
+            await model.loadBuilderStatus()
+        }
         .onChange(of: focus) { _, focused in
             if let focused { selectedRow = focused.row }
         }
@@ -288,7 +291,7 @@ private struct BuildImageForm: View {
             if let builder = model.systemSettings?.builder {
                 LabeledContent("Builder") {
                     HStack(spacing: 8) {
-                        Text("\(builder.cpus) CPUs, \(ByteCountFormatter.string(fromByteCount: Int64(builder.memoryBytes), countStyle: .memory))")
+                        Text(builderText(builder))
                             .foregroundStyle(.secondary)
                         Button("Change…") { openSettings() }
                             .controlSize(.small)
@@ -301,6 +304,14 @@ private struct BuildImageForm: View {
     }
 
     // MARK: Data
+
+    /// The builder settings, and whether the builder runs now: "2 CPUs, 2 GB · Running".
+    private func builderText(_ builder: ContainerSystemSettings.Builder) -> String {
+        let resources = "\(builder.cpus) CPUs, \(ByteCountFormatter.string(fromByteCount: Int64(builder.memoryBytes), countStyle: .memory))"
+        guard model.builderStatusLoaded else { return resources }
+        let state = model.builderStatus?.state.displayName ?? "Not created"
+        return "\(resources) · \(state)"
+    }
 
     /// Named stages, plus a target typed before the Dockerfile changed.
     private var targetChoices: [String] {

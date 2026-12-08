@@ -24,6 +24,7 @@ struct ContainerSystemSettingsSections: View {
         }
         .task(id: model.systemStatus) {
             await model.loadSystemSettings()
+            await model.loadBuilderStatus()
         }
     }
 
@@ -66,6 +67,7 @@ struct ContainerSystemSettingsSections: View {
 
     private func builderSection(_ builder: ContainerSystemSettings.Builder) -> some View {
         Section {
+            BuilderStatusRows()
             ResourceSliderRow.cpus(value: builder.cpus) { save(.builderCPUs($0)) }
                 .id(revision("builder-cpus"))
             ResourceSliderRow.memory(bytes: builder.memoryBytes) { save(.builderMemory(bytes: $0)) }
@@ -81,7 +83,7 @@ struct ContainerSystemSettingsSections: View {
         } header: {
             sectionHeader("Image Builder")
         } footer: {
-            footer("The virtual machine container build runs in. With Rosetta on, it can build x86-64 images.")
+            footer("The container builds run in, started by the first build and kept running between builds. With Rosetta on, it can build x86-64 images.")
         }
     }
 
@@ -195,5 +197,79 @@ struct ContainerSystemSettingsSections: View {
         let path = url.path(percentEncoded: false)
         let home = NSHomeDirectory()
         return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
+    }
+}
+
+/// The builder container's state with Start, Stop and Delete, like `container builder
+/// status|start|stop|delete`, at the top of the Image Builder section.
+private struct BuilderStatusRows: View {
+    @Environment(ContainersViewModel.self) private var model
+    @State private var confirmingDelete = false
+
+    var body: some View {
+        let builder = model.builderStatus
+        LabeledContent {
+            HStack(spacing: 8) {
+                if let action = model.builderAction {
+                    ProgressView().controlSize(.small)
+                    Text("\(action)…").foregroundStyle(.secondary)
+                } else {
+                    buttons(builder)
+                }
+            }
+            .controlSize(.small)
+        } label: {
+            Text("Builder")
+            Text(statusText(builder))
+        }
+        if let builder, builder.isOutdated, model.builderAction == nil {
+            Label("It runs with older settings and is recreated with the current ones at the next build.",
+                  systemImage: "arrow.triangle.2.circlepath")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+        if let error = model.builderError {
+            Label(error, systemImage: "exclamationmark.triangle.fill")
+                .font(.callout)
+                .foregroundStyle(.red)
+                .textSelection(.enabled)
+        }
+    }
+
+    @ViewBuilder
+    private func buttons(_ builder: BuilderStatus?) -> some View {
+        let isBuilding = model.imageBuild?.isRunning == true
+        if builder?.state == .running {
+            Button(builder?.isOutdated == true ? "Restart" : "Stop") {
+                Task {
+                    if builder?.isOutdated == true { await model.startBuilder() } else { await model.stopBuilder() }
+                }
+            }
+            .help(builder?.isOutdated == true
+                  ? "Recreate the builder with the current settings"
+                  : "Stop the builder to free its CPUs and memory; the next build starts it again")
+            .disabled(isBuilding)
+        } else if model.builderStatusLoaded {
+            Button("Start") { Task { await model.startBuilder() } }
+                .help("Start the builder now so the next build doesn't wait for it")
+                .disabled(isBuilding)
+        }
+        if builder != nil {
+            Button("Delete…", role: .destructive) { confirmingDelete = true }
+                .disabled(isBuilding)
+                .confirmationDialog("Delete the builder?", isPresented: $confirmingDelete) {
+                    Button("Delete", role: .destructive) { Task { await model.deleteBuilder() } }
+                } message: {
+                    Text("Its build cache goes with it, so the next build starts from scratch. The next build creates the builder again.")
+                }
+        }
+    }
+
+    private func statusText(_ builder: BuilderStatus?) -> String {
+        guard model.builderStatusLoaded else { return "Checking…" }
+        guard let builder else { return "Not created yet; the first build creates it" }
+        var parts = [builder.state.displayName, builder.resourcesText]
+        if let address = builder.address { parts.append(address) }
+        return parts.joined(separator: " · ")
     }
 }

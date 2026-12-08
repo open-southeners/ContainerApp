@@ -61,6 +61,23 @@ struct ContainerAPIRuntimeIntegrationTests {
     /// A fresh `ContainerAPIRuntime` connected to the running apiserver.
     private let runtime = ContainerAPIRuntime()
 
+    // MARK: - Builder
+
+    /// Reads the builder's status and checks it agrees with the container list. Read-only:
+    /// stopping or deleting the developer's builder would throw away their build cache.
+    @Test("builderStatus matches the buildkit container", .timeLimit(.minutes(1)))
+    func builderStatus() async throws {
+        let status = try await runtime.builderStatus()
+        let listed = try await runtime.listContainers().first { $0.id == BuilderStatus.containerID }
+        #expect((status == nil) == (listed == nil))
+        if let status, let listed {
+            #expect((status.state == .running) == (listed.state == .running))
+            #expect(status.cpus > 0 && status.memoryBytes > 0)
+            #expect(!status.image.isEmpty)
+            #expect((status.address != nil) == (status.state == .running))
+        }
+    }
+
     // MARK: - Test 1: Full lifecycle
 
     /// Creates a scratch container, exercises every major runtime method against
