@@ -16,6 +16,10 @@ protocol ContainerRuntime: Sendable {
     func stop(id: String) async throws
     func kill(id: String) async throws
     func delete(id: String) async throws
+    /// Creates a container from `request` and starts it detached, like `container run
+    /// -d`: fetches and unpacks the image (and the init image) first, reporting that in
+    /// `progress`. Returns the new container's id.
+    func runContainer(_ request: ContainerRunRequest, progress: @escaping ImageProgressHandler) async throws -> String
     /// What a prune of `kind` would delete, with the disk space each item holds.
     /// Stopped containers and volumes are deleted one by one from this list
     /// (`delete(id:)`, `deleteVolume(name:)`), so the user confirms exactly what goes;

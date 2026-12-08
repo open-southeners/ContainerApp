@@ -351,6 +351,17 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   typed `public.data` (no UTI can match a file name), so the Dockerfile document type and the
   build service accept any data; `com.docker.dockerfile` is imported for `.dockerfile` /
   `.containerfile`.
+- **Run containers** — `runContainer(_:progress:)` mirrors `container run -d`: it fills the
+  CLI's own public flag types (`Flags.Process` / `.Management` / `.Resource` / `.Registry` /
+  `.ImageFetch` / `.DNS`, from `ContainerAPIClient`) from a `ContainerRunRequest` and calls
+  `Utility.containerConfigFromFlags` (image, kernel and init image fetch, named volumes created
+  on use), then `create` → `bootstrap` with nil stdio → `start`, deleting the container if it
+  fails to start. **Always build `Flags` values with their memberwise inits**: ArgumentParser
+  calls `exit(1)` when a property of one made with plain `init()` is read (it killed the test
+  host). `ContainerRunDraft` is the sheet's form (`request(existingNames:)` validates and
+  turns it into flag strings; `ShellWords` splits the command); `RunContainerSheet` shows it
+  with the equivalent `commandLine` and, while `containerLaunch` is set, the fetch progress.
+  `KeyValueRows` (`Views/Shared/`) is the list editor both this and the Build Image sheet use.
 - **Image builds** — `buildImage(_:events:)` runs `container build` in-process with Apple's
   `ContainerBuild` library: `Builder.start` (starts or recreates the `buildkit` container with
   the system's `[build]` and `[container.dns]` defaults), `ContainerClient.dial` to the shim on

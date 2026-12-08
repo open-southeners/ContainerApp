@@ -154,6 +154,29 @@ struct ViewSnapshotTests {
         try await snapshot(BuildImageSheet(), model: model, size: nil, named: "build-output")
     }
 
+    // MARK: Run sheet
+
+    @Test("Run Container sheet filled in from an image")
+    func runSheetForm() async throws {
+        let model = try await makeModel(section: .all)
+        model.openRunSheet(image: "docker.io/library/caddy:2")
+        model.runDraft.command = "caddy file-server --root /srv"
+        model.runDraft.ports = [KeyValueEntry(key: "8080", value: "80")]
+        model.runDraft.mounts = [KeyValueEntry(key: "site-data", value: "/srv:ro")]
+        try await snapshot(RunContainerSheet(), model: model, size: nil, named: "run-form")
+    }
+
+    @Test("Run Container sheet while the image is fetched")
+    func runSheetProgress() async throws {
+        let model = try await makeModel(section: .all)
+        model.openRunSheet(image: "docker.io/library/caddy:2")
+        var progress = ImageTransferProgress()
+        progress.apply([.description("Fetching image"), .setTotalSize(48_000_000), .setSize(18_000_000)])
+        let request = try model.runDraft.request().get()
+        model.containerLaunch = ContainerLaunch(id: UUID(), request: request, progress: progress)
+        try await snapshot(RunContainerSheet(), model: model, size: nil, named: "run-progress")
+    }
+
     // MARK: Settings
 
     @Test("Settings → System")

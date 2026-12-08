@@ -107,6 +107,9 @@ struct ImagesView: View {
                                 model.selectedImageID = image.id
                             }
 
+                            Button("Run…") { model.openRunSheet(image: image.reference) }
+                                .disabled(model.systemStatus != .running)
+
                             Divider()
 
                             Button("Tag…") { imageToTag = image }

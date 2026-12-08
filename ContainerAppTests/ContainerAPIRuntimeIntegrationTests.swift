@@ -362,6 +362,56 @@ struct ContainerAPIRuntimeIntegrationTests {
         let stillPresent = listAfterDelete.contains(where: { $0.id == name })
         #expect(!stillPresent, "Container '\(name)' should be gone after delete")
     }
+
+    // MARK: - Run
+
+    /// Runs a scratch container through `runContainer` with a command, environment,
+    /// label and published port, checks it runs with them, that its name can't be
+    /// taken twice, then deletes it.
+    @Test("runContainer creates and starts a container like container run -d", .timeLimit(.minutes(3)))
+    func runContainer() async throws {
+        let name = uniqueContainerName(suffix: "run")
+        defer { runCLI(["delete", "--force", name]) }
+        let hostPort = Int.random(in: 40_000...49_000)
+        let request = ContainerRunRequest(
+            image: "alpine:latest",
+            name: name,
+            arguments: ["sh", "-c", "echo \"hello $GREETING\"; sleep 120"],
+            environment: ["GREETING=app"],
+            publishedPorts: ["127.0.0.1:\(hostPort):80"],
+            labels: ["com.opensoutheners.test=run"]
+        )
+        let steps = StepCollector()
+
+        let id = try await runtime.runContainer(request) { steps.add($0.step) }
+        #expect(id == name)
+        #expect(steps.all.contains("Starting container"))
+
+        let container = try #require(try await runtime.listContainers().first { $0.id == name })
+        #expect(container.state == .running)
+        #expect(container.ports?.contains("\(hostPort)") == true)
+
+        let inspection = try await runtime.inspect(id: name)
+        #expect(inspection.json.contains("GREETING=app"))
+        #expect(inspection.json.contains("com.opensoutheners.test"))
+
+        try await Task.sleep(for: .seconds(1))
+        let log = try await runtime.readLog(id: name, source: .output, after: nil, tail: 10)
+        #expect(log.lines.contains("hello app"))
+
+        await #expect(throws: ContainerRuntimeError.self) {
+            _ = try await runtime.runContainer(request) { _ in }
+        }
+    }
+}
+
+/// Collects progress steps from the runtime's threads.
+private final class StepCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [String] = []
+
+    func add(_ step: String) { lock.withLock { stored.append(step) } }
+    var all: [String] { lock.withLock { stored } }
 }
 
 /// Collects build events from the builder's threads.
