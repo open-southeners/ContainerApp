@@ -38,6 +38,8 @@ private struct GeneralSettingsTab: View {
 
     var body: some View {
         Form {
+            ToolchainSection()
+
             CLIPathOverrideSection(
                 title: "Container CLI",
                 placeholder: "/usr/local/bin/container",
@@ -221,6 +223,40 @@ private struct StopNotificationsSection: View {
 /// Opens the bundled `ThirdPartyNotices.txt` (licenses and NOTICE files of the
 /// open-source packages linked into the app) in the default text viewer.
 /// Sparkle's update settings; only in builds that update themselves.
+/// The installed `container` and `container-compose`, with the setup window a click away.
+private struct ToolchainSection: View {
+    @Environment(ToolchainSetupModel.self) private var setup
+
+    var body: some View {
+        Section {
+            LabeledContent("container", value: version(setup.status?.container, state: setup.status?.containerState))
+            LabeledContent("container-compose", value: version(setup.status?.compose, state: setup.status?.composeState))
+            LabeledContent {
+                ToolchainSetupButton(title: "Check and Install…")
+            } label: {
+                Text("Setup")
+                Text("Installs what's missing and updates to the versions this release is built for.")
+            }
+        } header: {
+            Text("Container Tools")
+        }
+        .task {
+            if setup.status == nil { await setup.check() }
+        }
+    }
+
+    private func version(_ tool: InstalledTool?, state: ToolState?) -> String {
+        guard setup.status != nil else { return "Checking…" }
+        guard let tool else { return "Not installed" }
+        let version = tool.version ?? "unknown version"
+        switch state {
+        case .belowMinimum: return "\(version) (too old)"
+        case .outdated: return "\(version) (update available)"
+        default: return version
+        }
+    }
+}
+
 private struct UpdatesSection: View {
     @Environment(AppUpdater.self) private var updater
 

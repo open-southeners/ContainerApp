@@ -66,6 +66,8 @@ suite with `-only-testing:ContainerAppTests/<SuiteOrTestName>`.
 under `## [X.Y.Z] - <date>` and add its compare link, commit, then push a tag `X.Y.Z` (no `v`
 prefix). The release workflow fails if the tag doesn't match `MARKETING_VERSION` (a prerelease
 suffix like `-beta.1` is ignored) and builds the GitHub release notes from that CHANGELOG section.
+When the `apple/container` pin or the supported `container-compose` changes, update
+`ToolchainRequirements` in the same release: users are offered those versions after the app updates.
 
 Release builds are signed with Developer ID (hardened runtime), notarized and stapled by
 `scripts/sign-and-notarize.sh`, using the `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`,
@@ -142,12 +144,39 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
     installed one.
   - `ContainerSystemCLI` — what's left of the CLI path: `container system start`/`stop` (they
     register the installed apiserver with launchd, which is installation management, not an API
-    call). Binary discovery: UserDefaults `containerCLIPath` override → init override →
-    `/usr/local/bin` → `/opt/homebrew/bin` → `which`, cached in a `BinaryCache` actor keyed by the
-    override string so editing Settings invalidates the cache.
+    call). Binary discovery: UserDefaults `containerCLIPath` override → init override → of the
+    copies in `/usr/local/bin`, `/opt/homebrew/bin` and `which -a`, the running apiserver's
+    `<installRoot>/bin/container` (from the health ping), else the newest by `--version`
+    (`InstalledCopyChooser`). A Mac can have Apple's package in /usr/local **and** Homebrew's
+    formula (the cask depends on it); taking /usr/local first used to start a stale runtime.
+    Cached in a `BinaryCache` actor keyed by override + running install root. Compose discovery
+    likewise takes the newest of /usr/local/bin and /opt/homebrew/bin.
   - `MockContainerRuntime` — canned data with time-based stats; Debug builds launched with
     `CONTAINER_APP_DEMO=1` use it (and a separate Compose store) instead of the real runtime, for
     UI work and README screenshots without exposing real container names.
+- **Toolchain setup** (`Runtime/Toolchain/`, `ToolchainSetupModel`, `Views/Setup/`) — installs
+  and updates `container` and `container-compose`. `ToolchainRequirements` is the **one place**
+  per release for minimum/recommended versions and each download's URL, SHA-256 and size (a test
+  checks `container.recommended` equals the linked client version; take digests from
+  `gh api repos/<owner>/<repo>/releases/tags/<tag>`). `SystemToolchainInstaller.detect()` reuses
+  the discovery above and tags each copy's `ToolSource`: Homebrew (under /opt/homebrew), Apple's
+  package (its `com.apple.container-installer` receipt), the compose binary the app put at
+  /usr/local/bin/container-compose, or `other`, which is never touched. The source only decides
+  how a tool is updated, and other copies of a tool aren't reported. `ToolchainPlanner` (pure)
+  orders the steps: downloads, verified by SHA-256 (Apple's package also by `pkgutil
+  --check-signature` team `UPBK2H6LZM` + notarization, and `spctl --assess --type install`) →
+  `container system stop`, only for a runtime upgrade and only after the user ticks the
+  confirmation → **one** `osascript … with administrator privileges` script
+  (`ToolchainInstallSupport.administratorScript`: copies each file into a root-only temp folder
+  and re-checks its SHA-256 there before `installer`/`install`) → `brew install|upgrade` (no admin) → `container system start
+  --enable-kernel-install`, with the CLI detected again after installing. With Homebrew present,
+  missing tools come from Homebrew, like the cask; updates use whichever source installed the
+  tool. The container-compose release binary is ad-hoc signed and not notarized, so its pinned
+  hash is its only check. `ToolchainSetupTrigger`: a missing or too-old `container` opens the
+  window at every launch, anything else once per app version (`toolchainCheckedAppVersion`). The
+  window is opened by `ToolchainSetupOpener` on the menu bar label, the only view alive at launch.
+  Tests use `MockToolchainInstaller` and must never run the real installer. No new entitlement
+  was needed (sandbox off; osascript, Process and URLSession already work).
 - **`ProcessRunner`** (`Runtime/ProcessRunner.swift`) — wraps `Foundation.Process`. Reads stdout
   and stderr concurrently on background threads (so a chatty process can't deadlock on a full
   pipe buffer) and sets stdin to `/dev/null` so interactive CLI prompts fail fast instead of

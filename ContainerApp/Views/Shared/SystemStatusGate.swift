@@ -22,9 +22,13 @@ struct SystemStatusGate<Content: View>: View {
 
     private var cliNotFoundContent: some View {
         ContentUnavailableView {
-            Label("Apple container CLI not found", systemImage: "exclamationmark.triangle")
+            Label("Apple's container isn't installed", systemImage: "exclamationmark.triangle")
         } description: {
-            Text("Install Apple container, then configure the path in Settings.")
+            Text("Container can install it for you, with container-compose, and start the container system.")
+        } actions: {
+            ToolchainSetupButton(title: "Set Up…")
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
         }
     }
 

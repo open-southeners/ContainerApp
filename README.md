@@ -17,7 +17,7 @@
 
 Inspect, control and shell into containers without leaving the menu bar.
 
-The app talks to the installed container system directly through Apple's own Swift client library (`ContainerAPIClient`, the same one the `container` CLI is built on), so containers, images and stats are shared with the CLI and `container-compose`. Apple's `container` package must still be installed: the app runs `container system start`/`stop` from it, and expects the binary at `/usr/local/bin/container` (the official package location), `/opt/homebrew/bin/container`, or a custom path configured in Settings.
+The app talks to the installed container system directly through Apple's own Swift client library (`ContainerAPIClient`, the same one the `container` CLI is built on), so containers, images and stats are shared with the CLI and `container-compose`. Apple's `container` must still be installed (the app runs `container system start`/`stop` from it), along with `container-compose` for Compose projects. If either is missing, Container's setup window installs them for you (see below). The app finds `container` in `/usr/local/bin` (Apple's package), `/opt/homebrew/bin` (Homebrew), on `PATH`, or at a custom path set in Settings; with more than one copy it uses the one whose container system is running, else the newest.
 
 ## Installation
 
@@ -27,6 +27,15 @@ Add the [Open Southeners Homebrew tap](https://github.com/open-southeners/homebr
 brew tap open-southeners/tap
 brew install --cask open-southeners/tap/container-app
 ```
+
+The cask installs Homebrew's `container` and `container-compose` with it.
+
+Or download `ContainerApp-X.Y.Z.zip` from the [latest release](https://github.com/open-southeners/ContainerApp/releases/latest). On first launch, Container's **setup window** lists what's missing and installs it:
+
+- **With Homebrew**: `brew install container container-compose`.
+- **Without Homebrew**: Apple's signed `container` installer package and the `container-compose` release binary, from their GitHub releases. Each download must match the SHA-256 this version of Container pins, and Apple's package must also carry Apple's notarized Developer ID signature (team `UPBK2H6LZM`); macOS asks for an administrator password once to install them into `/usr/local`.
+
+It then installs the recommended Linux kernel and starts the container system. After Container updates, the same window offers to update the tools to the versions that release is built for (never without asking; updating `container` stops the container system, and the window lists the running containers first). It's also under **Container Tools…** in the app menu and Settings → General.
 
 ## Features
 
@@ -73,6 +82,7 @@ A plain `Dockerfile` has no file type macOS knows, so Container is offered for a
 - **General**: custom CLI paths, Docker aliases and About; **System**: `config.toml`; **Storage**: disk usage and pruning; **DNS**: local domains
 - Container system defaults from `config.toml`: CPUs and memory for containers, the builder and `container machine`, Rosetta, DNS and network; saved changes offer a restart so they apply
 - Optional `docker` / `docker compose` shell functions that forward to the container CLIs
+- **Container Tools**: the installed `container` and `container-compose` versions, and the setup window that installs or updates them
 - Custom paths for the `container` and `container-compose` binaries
 - **Disk usage** of images, containers and volumes, with how much pruning would free
 - **Local DNS domains**: add or delete them (asks for an administrator password) and choose the default
@@ -126,7 +136,8 @@ View → ContainersViewModel → ContainerRuntime → container-apiserver (XPC)
 
 - **`ContainerRuntime`** — `Sendable` protocol; two implementations: `ContainerAPIRuntime` (real) and `MockContainerRuntime` (canned data for UI work without a live runtime).
 - **`ContainerAPIRuntime`** — calls the apiserver through Apple's `ContainerAPIClient` (pinned to `apple/container` 1.7.1; 1.x clients have worked against 1.0+ runtimes), mirroring what each CLI command does. Library errors are mapped to typed errors (`cliNotFound`, `systemNotRunning`, `notFound`, `requestFailed`).
-- **`ContainerSystemCLI`** — runs `container system start`/`stop` via `ProcessRunner` (they register the installed apiserver with launchd). Discovers the binary in order: UserDefaults override → `/usr/local/bin` → `/opt/homebrew/bin` → `which`.
+- **`ContainerSystemCLI`** — runs `container system start`/`stop` via `ProcessRunner` (they register the installed apiserver with launchd). Discovers the binary in order: UserDefaults override → of the copies in `/usr/local/bin`, `/opt/homebrew/bin` and on `PATH`, the one next to the running apiserver, else the newest.
+- **`ToolchainInstalling`** / **`SystemToolchainInstaller`** — the setup window's seam: detects the installed tools, downloads and verifies Apple's package and the `container-compose` binary, installs through Homebrew or one administrator prompt, and starts the system. `ToolchainRequirements` holds each release's minimum and recommended versions, download URLs and SHA-256s; `ToolchainPlanner` turns what's installed into steps. Tests use `MockToolchainInstaller`.
 - **`ComposeRuntime`** / **`ContainerComposeCLIRuntime`** — separate seam for `container-compose`. Own binary discovery chain keyed by `containerComposeCLIPath` in UserDefaults. `down` is absent by design (see CLAUDE.md); stop/teardown uses `ContainerRuntime.stop(id:)` on matched containers.
 - **`ComposeFileParser`** — parses compose YAML with Yams (the app's first SwiftPM dependency) to get accurate service lists before first `up`. Lenient: unknown keys ignored, null service bodies allowed.
 - **`ComposeProjectStore`** — persists registered compose-file paths in UserDefaults (`composeProjectPaths`).

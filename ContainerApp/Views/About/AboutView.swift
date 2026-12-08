@@ -90,6 +90,8 @@ struct AboutView: View {
                 }
                 .disabled(AboutInfo.noticesURL == nil)
                 Link("GitHub", destination: AboutInfo.repositoryURL)
+                ToolchainSetupButton(title: "Check Tools…")
+                    .help("Installs or updates container and container-compose")
                 Button("Copy Versions") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(versionReport, forType: .string)

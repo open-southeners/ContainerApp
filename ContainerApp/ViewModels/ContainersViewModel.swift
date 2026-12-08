@@ -677,6 +677,24 @@ final class ContainersViewModel {
     ///
     /// Call this from Settings when the user changes the `containerComposeCLIPath` preference,
     /// or from the install-prompt Retry button.
+    /// The setup window is about to stop the system to update it: not an unexpected stop.
+    func expectSystemStop() {
+        stopWatcher.expectSystemStop()
+    }
+
+    /// Ids of the running containers, for the setup window's warning before it stops the system.
+    func runningContainerIDsForSetup() -> [String] {
+        runningContainers.map(\.id)
+    }
+
+    /// After the setup window installed, updated, started or stopped something.
+    func toolchainChanged() async {
+        composeAvailable = nil
+        composeVersion = nil
+        await refresh(quiet: true)
+        await loadAboutVersions()
+    }
+
     func reprobeCompose() async {
         composeAvailable = nil
         composeVersion = nil

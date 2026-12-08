@@ -162,8 +162,8 @@ extension String {
 /// Binary discovery order (first hit wins, result cached per UserDefaults key):
 ///   1. UserDefaults `containerComposeCLIPath` (trimmed, non-empty, must be executable)
 ///   2. `executableOverride` supplied at init time
-///   3. `/usr/local/bin/container-compose`
-///   4. `/opt/homebrew/bin/container-compose`
+///   3–4. `/usr/local/bin/container-compose` and `/opt/homebrew/bin/container-compose`
+///      (the newest when both exist)
 ///   5. `/usr/bin/which container-compose` (trimmed stdout, exit 0 only)
 ///
 /// Failure throws `ContainerRuntimeError.composeCLINotFound`.
@@ -200,7 +200,7 @@ final class ContainerComposeCLIRuntime: ComposeRuntime {
     ///   3. `/usr/local/bin/container-compose`
     ///   4. `/opt/homebrew/bin/container-compose`
     ///   5. `/usr/bin/which container-compose` (trimmed stdout, exit 0 only)
-    private func resolvedBinaryURL() async throws -> URL {
+    func resolvedBinaryURL() async throws -> URL {
         // Read the UserDefaults override on every call (cheap, thread-safe).
         let udRaw = UserDefaults.standard.string(forKey: "containerComposeCLIPath") ?? ""
         let udOverride: String? = {
@@ -235,7 +235,18 @@ final class ContainerComposeCLIRuntime: ComposeRuntime {
             URL(fileURLWithPath: "/usr/local/bin/container-compose"),
             URL(fileURLWithPath: "/opt/homebrew/bin/container-compose"),
         ]
-        for url in candidates where fm.isExecutableFile(atPath: url.path) {
+        let installed = candidates.filter { fm.isExecutableFile(atPath: $0.path) }
+        // Both present (the app's own install and Homebrew's): the newest wins.
+        var withVersions: [InstalledCopyChooser.Candidate] = []
+        for url in installed {
+            let result = installed.count > 1
+                ? try? await runner.run(executableURL: url, arguments: ["--version"], environment: nil)
+                : nil
+            withVersions.append(.init(url: url, version: result.flatMap {
+                $0.exitCode == 0 ? VersionParsing.version(fromVersionOutput: $0.stdout) : nil
+            }))
+        }
+        if let url = InstalledCopyChooser.newest(withVersions) {
             await cache.set(url, forKey: udOverride)
             return url
         }
