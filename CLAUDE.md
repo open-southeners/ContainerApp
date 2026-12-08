@@ -362,7 +362,10 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   the runtime shuts them down after a failure. Dockerfiles over 16 KB are refused, as the CLI
   does (apple/container#735). The view model keeps one build at a time in `imageBuild`
   (events go through an `AsyncStream` to keep their order); `BuildImageSheet` shows the form
-  (`ImageBuildDraft`) or the output, and `ImageBuildBanner` a build whose sheet is hidden.
+  (`ImageBuildDraft`; list fields are `KeyValueEntry` rows, and `DockerfileSummary` reads the
+  Dockerfile's stages, base images and `ARG`s for the form) or the output, and
+  `ImageBuildBanner` a build whose sheet is hidden. Secrets are read from their files before the
+  builder starts; `--ssh default` needs `SSH_AUTH_SOCK` in the app's environment.
 
 ## CLI facts worth knowing
 

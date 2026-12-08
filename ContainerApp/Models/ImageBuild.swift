@@ -11,14 +11,25 @@ struct ImageBuildRequest: Sendable, Hashable {
     var dockerfile: URL
     /// The name the image gets, e.g. `myapp:latest`.
     var tag: String
+    /// More names for the same image (`-t` given again).
+    var additionalTags: [String] = []
     /// e.g. `["linux/arm64"]`; empty builds for the default platform.
     var platforms: [String] = []
     /// `KEY=value` pairs for `ARG`s, as `--build-arg` takes them.
     var buildArgs: [String] = []
+    /// `key=value` labels stored in the image (`--label`).
+    var labels: [String] = []
+    /// Secret id → the file whose contents `RUN --mount=type=secret,id=<id>` reads
+    /// (`--secret id=<id>,src=<file>`). Never stored in the image.
+    var secrets: [String: URL] = [:]
     /// The stage to stop at (`--target`); empty builds the last one.
     var target: String = ""
     /// Ignores cached layers (`--no-cache`).
     var noCache = false
+    /// Pulls newer copies of the base images (`--pull`).
+    var pull = false
+    /// Forwards this Mac's SSH agent for `RUN --mount=type=ssh` (`--ssh default`).
+    var forwardSSHAgent = false
 }
 
 /// What a build reports while it runs.
@@ -62,38 +73,162 @@ enum DockerfileName {
     }
 }
 
+// MARK: - Dockerfile contents
+
+/// What the Build Image sheet shows about a Dockerfile: its stages, the images they
+/// start from and the `ARG`s it declares. A light reading, not a full parser: it joins
+/// `\` continuations and skips comments.
+struct DockerfileSummary: Sendable, Hashable {
+    struct Stage: Sendable, Hashable {
+        /// The image after `FROM`, e.g. `node:20-alpine`, or an earlier stage's name.
+        var base: String
+        /// The name after `AS`, if any; only named stages can be a `--target`.
+        var name: String?
+    }
+
+    struct Argument: Sendable, Hashable {
+        var name: String
+        /// The default after `=`, quotes removed; nil when the Dockerfile gives none.
+        var defaultValue: String?
+    }
+
+    var stages: [Stage] = []
+    var arguments: [Argument] = []
+    /// The Dockerfile's size; the builder refuses 16 KB or more (apple/container#735).
+    var sizeBytes = 0
+
+    /// Stage names `--target` accepts, in file order.
+    var stageNames: [String] { stages.compactMap(\.name) }
+
+    /// The images the build pulls: each stage's base that isn't an earlier stage, once.
+    var baseImages: [String] {
+        var seen = Set<String>()
+        var stageNames = Set<String>()
+        var result: [String] = []
+        for stage in stages {
+            let lowered = stage.base.lowercased()
+            if !stageNames.contains(lowered), seen.insert(stage.base).inserted {
+                result.append(stage.base)
+            }
+            if let name = stage.name { stageNames.insert(name.lowercased()) }
+        }
+        return result
+    }
+
+    func argument(named name: String) -> Argument? {
+        arguments.first { $0.name == name }
+    }
+
+    static func parse(_ text: String) -> DockerfileSummary {
+        var summary = DockerfileSummary(sizeBytes: text.utf8.count)
+        var instructions: [String] = []
+        var current = ""
+        for raw in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            // Comments (and parser directives) are skipped, inside continuations too.
+            if line.hasPrefix("#") { continue }
+            if line.hasSuffix("\\") {
+                current += line.dropLast() + " "
+                continue
+            }
+            current += line
+            if !current.trimmingCharacters(in: .whitespaces).isEmpty { instructions.append(current) }
+            current = ""
+        }
+        if !current.trimmingCharacters(in: .whitespaces).isEmpty { instructions.append(current) }
+
+        for instruction in instructions {
+            let words = words(in: instruction)
+            guard let keyword = words.first?.lowercased() else { continue }
+            let rest = words.dropFirst().filter { !$0.hasPrefix("--") }
+            switch keyword {
+            case "from":
+                guard let base = rest.first else { continue }
+                let parts = Array(rest)
+                let name = parts.count >= 3 && parts[1].lowercased() == "as" ? parts[2] : nil
+                summary.stages.append(Stage(base: base, name: name))
+            case "arg":
+                for word in rest {
+                    let pieces = word.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+                    let name = String(pieces[0])
+                    guard !name.isEmpty, summary.argument(named: name) == nil else { continue }
+                    let value = pieces.count == 2 ? unquoted(String(pieces[1])) : nil
+                    summary.arguments.append(Argument(name: name, defaultValue: value))
+                }
+            default:
+                continue
+            }
+        }
+        return summary
+    }
+
+    /// Splits on whitespace, keeping quoted runs (`A="x y"`) together.
+    private static func words(in text: String) -> [String] {
+        var result: [String] = []
+        var word = ""
+        var quote: Character?
+        for character in text {
+            if let open = quote {
+                word.append(character)
+                if character == open { quote = nil }
+            } else if character == "\"" || character == "'" {
+                quote = character
+                word.append(character)
+            } else if character.isWhitespace {
+                if !word.isEmpty { result.append(word); word = "" }
+            } else {
+                word.append(character)
+            }
+        }
+        if !word.isEmpty { result.append(word) }
+        return result
+    }
+
+    private static func unquoted(_ value: String) -> String {
+        for quote in ["\"", "'"] where value.count >= 2 && value.hasPrefix(quote) && value.hasSuffix(quote) {
+            return String(value.dropFirst().dropLast())
+        }
+        return value
+    }
+}
+
 // MARK: - Form
+
+/// One row of a list field in the Build Image sheet: a build argument or label (`key`
+/// and `value`), a secret (its id and file), or another name for the image (`key` only).
+struct KeyValueEntry: Sendable, Hashable, Identifiable {
+    var id = UUID()
+    var key = ""
+    var value = ""
+
+    var isBlank: Bool {
+        key.trimmingCharacters(in: .whitespaces).isEmpty && value.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+}
 
 /// The Build Image sheet's fields, as typed. `request()` checks them and turns them into
 /// an `ImageBuildRequest`.
 struct ImageBuildDraft: Sendable, Hashable {
-    /// The platforms the sheet offers.
-    enum Platform: String, CaseIterable, Sendable, Hashable, Identifiable {
-        case arm64 = "linux/arm64"
-        case amd64 = "linux/amd64"
-        case both = "linux/arm64,linux/amd64"
-
-        var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .arm64: "linux/arm64 (this Mac)"
-            case .amd64: "linux/amd64 (Intel)"
-            case .both: "Both"
-            }
-        }
-
-        var platforms: [String] { rawValue.split(separator: ",").map(String.init) }
-    }
+    static let arm64 = "linux/arm64"
+    static let amd64 = "linux/amd64"
 
     var contextPath = ""
+    /// Absolute, or relative to the build folder; empty uses the folder's Dockerfile.
     var dockerfilePath = ""
     var tag = ""
-    var platform: Platform = .arm64
-    /// One `KEY=value` per line.
-    var buildArgs = ""
+    /// More names for the image; only `key` is used.
+    var otherTags: [KeyValueEntry] = []
+    var buildForARM64 = true
+    var buildForAMD64 = false
+    /// A blank value keeps the Dockerfile's default (the argument isn't passed).
+    var buildArgs: [KeyValueEntry] = []
+    var labels: [KeyValueEntry] = []
+    /// `key` is the secret's id, `value` the file's path.
+    var secrets: [KeyValueEntry] = []
     var target = ""
     var noCache = false
+    var pull = false
+    var forwardSSHAgent = false
 
     init() {}
 
@@ -102,9 +237,25 @@ struct ImageBuildDraft: Sendable, Hashable {
     /// `api.dockerfile` → `api:latest`).
     init(dockerfile: URL) {
         let folder = dockerfile.deletingLastPathComponent()
-        contextPath = folder.path(percentEncoded: false)
-        dockerfilePath = dockerfile.path(percentEncoded: false)
+        contextPath = Self.displayPath(folder)
+        dockerfilePath = dockerfile.lastPathComponent
         tag = Self.suggestedTag(dockerfileName: dockerfile.lastPathComponent, folderName: folder.lastPathComponent)
+    }
+
+    /// A path as the sheet shows it: the home folder as `~`.
+    static func displayPath(_ url: URL) -> String {
+        (url.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath
+    }
+
+    /// How the Dockerfile field shows `dockerfile`: relative to `contextPath` when it's
+    /// inside it, else in full.
+    func dockerfileFieldText(for dockerfile: URL) -> String {
+        let file = dockerfile.standardizedFileURL.path(percentEncoded: false)
+        if let context = contextURL()?.standardizedFileURL.path(percentEncoded: false) {
+            let prefix = context.hasSuffix("/") ? context : context + "/"
+            if file.hasPrefix(prefix) { return String(file.dropFirst(prefix.count)) }
+        }
+        return Self.displayPath(dockerfile)
     }
 
     /// `web:latest` from a folder named "Web App" holding `Dockerfile`, and so on (see
@@ -140,71 +291,135 @@ struct ImageBuildDraft: Sendable, Hashable {
         return String(result.prefix(maxLength))
     }
 
-    /// The `KEY=value` lines of `buildArgs`, blank lines skipped. Nil when a line has no
-    /// key (`=value`, or no `=` at all is fine: it passes the host's value, like the CLI).
-    static func parseBuildArgs(_ text: String) -> [String]? {
+    /// `KEY=value` for each row with a value, blank rows skipped. Nil when a row has a
+    /// value but no key, or a key with spaces or `=`.
+    static func buildArgPairs(_ entries: [KeyValueEntry]) -> [String]? {
         var result: [String] = []
-        for line in text.split(whereSeparator: \.isNewline) {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.isEmpty else { continue }
-            let key = trimmed.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)[0]
-            guard !key.isEmpty, !key.contains(where: \.isWhitespace) else { return nil }
-            result.append(trimmed)
+        for entry in entries where !entry.isBlank {
+            let key = entry.key.trimmingCharacters(in: .whitespaces)
+            guard isValidKey(key) else { return nil }
+            // A blank value keeps the Dockerfile's default.
+            guard !entry.value.isEmpty else { continue }
+            result.append("\(key)=\(entry.value)")
         }
         return result
     }
 
-    /// The request these fields make, or why they don't make one yet. Reads the disk.
-    func request() -> Result<ImageBuildRequest, ImageBuildDraftError> {
+    /// `key=value` for each label, an empty value kept. Nil when a row has no key.
+    static func labelPairs(_ entries: [KeyValueEntry]) -> [String]? {
+        var result: [String] = []
+        for entry in entries where !entry.isBlank {
+            let key = entry.key.trimmingCharacters(in: .whitespaces)
+            guard isValidKey(key) else { return nil }
+            result.append("\(key)=\(entry.value)")
+        }
+        return result
+    }
+
+    private static func isValidKey(_ key: String) -> Bool {
+        !key.isEmpty && !key.contains(where: \.isWhitespace) && !key.contains("=")
+    }
+
+    /// The build folder as typed, `~` expanded; nil when empty.
+    func contextURL() -> URL? {
         let context = contextPath.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !context.isEmpty else { return .failure(.missingContext) }
-        let contextURL = URL(filePath: (context as NSString).expandingTildeInPath, directoryHint: .isDirectory)
+        guard !context.isEmpty else { return nil }
+        return URL(filePath: (context as NSString).expandingTildeInPath, directoryHint: .isDirectory)
+    }
+
+    /// The Dockerfile these fields name: the typed path (relative to the build folder
+    /// unless absolute), or else the folder's own Dockerfile. Doesn't check it exists.
+    func dockerfileURL() -> URL? {
+        guard let contextURL = contextURL() else { return nil }
+        let text = dockerfilePath.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty { return DockerfileName.defaultFile(in: contextURL) }
+        let expanded = (text as NSString).expandingTildeInPath
+        return expanded.hasPrefix("/")
+            ? URL(filePath: expanded, directoryHint: .notDirectory)
+            : contextURL.appending(path: expanded, directoryHint: .notDirectory)
+    }
+
+    /// The request these fields make, or why they don't make one yet. Reads the disk.
+    func request(environment: [String: String] = ProcessInfo.processInfo.environment)
+        -> Result<ImageBuildRequest, ImageBuildDraftError>
+    {
+        guard let contextURL = contextURL() else { return .failure(.missingContext) }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: contextURL.path(percentEncoded: false), isDirectory: &isDirectory),
               isDirectory.boolValue
         else { return .failure(.contextNotFound) }
 
-        let dockerfileText = dockerfilePath.trimmingCharacters(in: .whitespacesAndNewlines)
-        let dockerfileURL: URL
-        if dockerfileText.isEmpty {
-            guard let found = DockerfileName.defaultFile(in: contextURL) else {
-                return .failure(.noDefaultDockerfile)
-            }
-            dockerfileURL = found
-        } else {
-            let expanded = (dockerfileText as NSString).expandingTildeInPath
-            dockerfileURL = expanded.hasPrefix("/")
-                ? URL(filePath: expanded, directoryHint: .notDirectory)
-                : contextURL.appending(path: expanded, directoryHint: .notDirectory)
-            guard FileManager.default.isReadableFile(atPath: dockerfileURL.path(percentEncoded: false)) else {
-                return .failure(.dockerfileNotFound)
-            }
+        guard let dockerfileURL = dockerfileURL() else { return .failure(.noDefaultDockerfile) }
+        guard FileManager.default.isReadableFile(atPath: dockerfileURL.path(percentEncoded: false)) else {
+            return .failure(.dockerfileNotFound)
         }
 
         let trimmedTag = tag.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard ImageReferenceInput.isPlausible(trimmedTag), !trimmedTag.contains("@") else {
-            return .failure(.invalidTag)
+        guard Self.isValidTag(trimmedTag) else { return .failure(.invalidTag) }
+        var additionalTags: [String] = []
+        for entry in otherTags {
+            let name = entry.key.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { continue }
+            guard Self.isValidTag(name) else { return .failure(.invalidOtherTag(name)) }
+            if name != trimmedTag, !additionalTags.contains(name) { additionalTags.append(name) }
         }
-        guard let args = Self.parseBuildArgs(buildArgs) else { return .failure(.invalidBuildArgs) }
+
+        var platforms: [String] = []
+        if buildForARM64 { platforms.append(Self.arm64) }
+        if buildForAMD64 { platforms.append(Self.amd64) }
+        guard !platforms.isEmpty else { return .failure(.noPlatform) }
+
+        guard let args = Self.buildArgPairs(buildArgs) else { return .failure(.invalidBuildArgs) }
+        guard let labelPairs = Self.labelPairs(labels) else { return .failure(.invalidLabels) }
+
+        var secretFiles: [String: URL] = [:]
+        for entry in secrets where !entry.isBlank {
+            let id = entry.key.trimmingCharacters(in: .whitespaces)
+            guard Self.isValidKey(id), secretFiles[id] == nil else { return .failure(.invalidSecretID) }
+            let path = entry.value.trimmingCharacters(in: .whitespacesAndNewlines)
+            let expanded = (path as NSString).expandingTildeInPath
+            let file = expanded.hasPrefix("/")
+                ? URL(filePath: expanded, directoryHint: .notDirectory)
+                : contextURL.appending(path: expanded, directoryHint: .notDirectory)
+            guard !path.isEmpty, FileManager.default.isReadableFile(atPath: file.path(percentEncoded: false)) else {
+                return .failure(.secretFileNotFound(id))
+            }
+            secretFiles[id] = file
+        }
+
         let trimmedTarget = target.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedTarget.contains(where: \.isWhitespace) else { return .failure(.invalidTarget) }
+        if forwardSSHAgent, environment["SSH_AUTH_SOCK"]?.isEmpty ?? true {
+            return .failure(.noSSHAgent)
+        }
 
         return .success(ImageBuildRequest(
             contextDirectory: contextURL,
             dockerfile: dockerfileURL,
             tag: trimmedTag,
-            platforms: platform.platforms,
+            additionalTags: additionalTags,
+            platforms: platforms,
             buildArgs: args,
+            labels: labelPairs,
+            secrets: secretFiles,
             target: trimmedTarget,
-            noCache: noCache
+            noCache: noCache,
+            pull: pull,
+            forwardSSHAgent: forwardSSHAgent
         ))
+    }
+
+    private static func isValidTag(_ tag: String) -> Bool {
+        ImageReferenceInput.isPlausible(tag) && !tag.contains("@")
     }
 }
 
 /// Why the Build Image sheet can't build yet; `message` is shown under the fields.
 enum ImageBuildDraftError: Error, Equatable, Sendable {
     case missingContext, contextNotFound, noDefaultDockerfile, dockerfileNotFound
-    case invalidTag, invalidBuildArgs, invalidTarget
+    case invalidTag, invalidOtherTag(String), noPlatform
+    case invalidBuildArgs, invalidLabels, invalidSecretID, secretFileNotFound(String)
+    case invalidTarget, noSSHAgent
 
     var message: String {
         switch self {
@@ -213,8 +428,14 @@ enum ImageBuildDraftError: Error, Equatable, Sendable {
         case .noDefaultDockerfile: "The build folder has no Dockerfile or Containerfile. Choose one."
         case .dockerfileNotFound: "The Dockerfile doesn't exist or can't be read."
         case .invalidTag: "Name the image, e.g. myapp:latest (no spaces or digest)."
-        case .invalidBuildArgs: "Write build arguments as KEY=value, one per line."
+        case .invalidOtherTag(let name): "“\(name)” isn't a valid image name."
+        case .noPlatform: "Choose at least one platform."
+        case .invalidBuildArgs: "Each build argument needs a name without spaces or “=”."
+        case .invalidLabels: "Each label needs a key without spaces or “=”."
+        case .invalidSecretID: "Each secret needs its own id, without spaces or “=”."
+        case .secretFileNotFound(let id): "The file for secret “\(id)” doesn't exist or can't be read."
         case .invalidTarget: "A target stage name has no spaces."
+        case .noSSHAgent: "No SSH agent is running for Container (SSH_AUTH_SOCK isn't set)."
         }
     }
 }

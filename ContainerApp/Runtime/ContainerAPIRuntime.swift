@@ -676,7 +676,7 @@ final class ContainerAPIRuntime: ContainerRuntime {
     /// The vsock port the builder shim listens on (`container build --vsock-port`).
     private static let builderPort: UInt32 = 8088
     /// The CLI rejects larger Dockerfiles before building (apple/container#735).
-    private static let maxDockerfileBytes = 16 * 1024
+    static let maxDockerfileBytes = 16 * 1024
 
     /// Builds like `container build -f <dockerfile> -t <tag> <context>` with the default
     /// OCI output: starts BuildKit (`Builder.start`, with the system's `[container.dns]`
@@ -701,12 +701,18 @@ final class ContainerAPIRuntime: ContainerRuntime {
                 return [try ContainerizationOCI.Platform(from: "linux/arm64")]
             }()
             let tag = try ClientImage.normalizeReference(build.tag, containerSystemConfig: config)
+            let otherTags = try build.additionalTags.map {
+                try ClientImage.normalizeReference($0, containerSystemConfig: config)
+            }
+            // Read now, as the CLI does, so a missing file fails before the builder starts.
+            let secrets: [String: Data] = try build.secrets.mapValues { try Data(contentsOf: $0) }
 
             let startProgress: ProgressUpdateHandler = { updates in
                 for case .setDescription(let text) in updates { events(.step(text)) }
             }
             events(.step("Starting builder"))
-            let (builder, threads) = try await connectBuilder(config: config, log: log, progress: startProgress)
+            let (builder, threads) = try await connectBuilder(
+                config: config, ssh: build.forwardSSHAgent, log: log, progress: startProgress)
             // The builder shuts its event loops down after a build that completes; this
             // covers one that fails (a second shutdown just throws).
             defer { Task.detached { try? await threads.shutdownGracefully() } }
@@ -742,22 +748,22 @@ final class ContainerAPIRuntime: ContainerRuntime {
                 buildID: buildID,
                 contentStore: RemoteContentStoreClient(),
                 buildArgs: build.buildArgs,
-                secrets: [:],
-                ssh: "",
+                secrets: secrets,
+                ssh: build.forwardSSHAgent ? "default" : "",
                 contextDir: build.contextDirectory.path(percentEncoded: false),
                 dockerfile: dockerfile,
                 dockerignore: dockerignore,
-                labels: [],
+                labels: build.labels,
                 noCache: build.noCache,
                 platforms: platforms,
                 terminal: terminal,
-                tags: [tag],
+                tags: [tag] + otherTags,
                 target: build.target,
                 quiet: false,
                 exports: [Builder.BuildExport(type: "oci", destination: archive, additionalFields: [:], rawValue: "type=oci")],
                 cacheIn: [],
                 cacheOut: [],
-                pull: false,
+                pull: build.pull,
                 containerSystemConfig: config
             ))
 
@@ -769,7 +775,7 @@ final class ContainerAPIRuntime: ContainerRuntime {
             for image in result.images {
                 try Task.checkCancellation()
                 try await image.unpack(platform: nil, progressUpdate: { _ in })
-                _ = try await image.tag(new: tag)
+                for name in [tag] + otherTags { _ = try await image.tag(new: name) }
             }
             return tag
         }
@@ -778,11 +784,11 @@ final class ContainerAPIRuntime: ContainerRuntime {
     /// Starts the builder container when needed and connects to its shim, retrying (and
     /// restarting it) for up to five minutes while BuildKit comes up, as the CLI does.
     private func connectBuilder(
-        config: ContainerSystemConfig, log: Logger, progress: @escaping ProgressUpdateHandler
+        config: ContainerSystemConfig, ssh: Bool, log: Logger, progress: @escaping ProgressUpdateHandler
     ) async throws -> (Builder, MultiThreadedEventLoopGroup) {
         let start: @Sendable () async throws -> Void = {
             try await Builder.start(
-                cpus: nil, memory: nil, log: log, progressUpdate: progress, containerSystemConfig: config
+                cpus: nil, memory: nil, log: log, ssh: ssh, progressUpdate: progress, containerSystemConfig: config
             )
         }
         try await start()

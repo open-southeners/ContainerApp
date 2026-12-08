@@ -201,8 +201,8 @@ struct ComposeDropViewModelTests {
         #expect(store.paths().isEmpty)
         #expect(model.isBuildSheetPresented)
         #expect(model.sidebarSelection == .images)
-        #expect(model.buildDraft.dockerfilePath == dockerfile.path(percentEncoded: false))
-        #expect(model.buildDraft.contextPath == dockerfile.deletingLastPathComponent().path(percentEncoded: false))
+        #expect(model.buildDraft.dockerfilePath == dockerfile.lastPathComponent)
+        #expect(model.buildDraft.dockerfileURL()?.standardizedFileURL == dockerfile.standardizedFileURL)
         #expect(model.buildDraft.tag == "web-app:dev")
         #expect(model.fileDropNotice == nil)
     }

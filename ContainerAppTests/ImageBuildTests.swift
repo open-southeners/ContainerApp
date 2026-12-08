@@ -37,12 +37,17 @@ struct ImageBuildDraftTests {
         #expect(ImageBuildDraft.suggestedTag(dockerfileName: "Containerfile", folderName: "_") == "image:latest")
     }
 
-    @Test("Build arguments are KEY=value lines")
+    @Test("Build arguments: blank values keep the default, keys are checked")
     func buildArgs() {
-        #expect(ImageBuildDraft.parseBuildArgs("A=1\n\n  B=two words  \nHOST_ONLY") == ["A=1", "B=two words", "HOST_ONLY"])
-        #expect(ImageBuildDraft.parseBuildArgs("=1") == nil)
-        #expect(ImageBuildDraft.parseBuildArgs("MY KEY=1") == nil)
-        #expect(ImageBuildDraft.parseBuildArgs("") == [])
+        let entries = [
+            KeyValueEntry(key: "A", value: "1"), KeyValueEntry(), KeyValueEntry(key: " B ", value: "two words"),
+            KeyValueEntry(key: "DEFAULTED"),
+        ]
+        #expect(ImageBuildDraft.buildArgPairs(entries) == ["A=1", "B=two words"])
+        #expect(ImageBuildDraft.buildArgPairs([KeyValueEntry(value: "1")]) == nil)
+        #expect(ImageBuildDraft.buildArgPairs([KeyValueEntry(key: "MY KEY", value: "1")]) == nil)
+        #expect(ImageBuildDraft.buildArgPairs([]) == [])
+        #expect(ImageBuildDraft.labelPairs([KeyValueEntry(key: "empty")]) == ["empty="])
     }
 
     @Test("A filled-in form makes a request")
@@ -51,19 +56,42 @@ struct ImageBuildDraftTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let dockerfile = folder.appending(path: "Dockerfile")
         try "FROM alpine".write(to: dockerfile, atomically: true, encoding: .utf8)
+        let secret = folder.appending(path: "token.txt")
+        try "s3cret".write(to: secret, atomically: true, encoding: .utf8)
 
         var draft = ImageBuildDraft(dockerfile: dockerfile)
-        draft.platform = .both
-        draft.buildArgs = "VERSION=2"
+        #expect(draft.dockerfilePath == "Dockerfile")
+        draft.buildForAMD64 = true
+        draft.otherTags = [KeyValueEntry(key: "web:1.0"), KeyValueEntry(), KeyValueEntry(key: draft.tag)]
+        draft.buildArgs = [KeyValueEntry(key: "VERSION", value: "2")]
+        draft.labels = [KeyValueEntry(key: "team", value: "web")]
+        draft.secrets = [KeyValueEntry(key: "token", value: "token.txt")]
         draft.target = "runtime"
         draft.noCache = true
+        draft.pull = true
         let request = try draft.request().get()
         #expect(request.contextDirectory.standardizedFileURL == folder.standardizedFileURL)
         #expect(request.dockerfile.standardizedFileURL == dockerfile.standardizedFileURL)
+        #expect(request.additionalTags == ["web:1.0"])
         #expect(request.platforms == ["linux/arm64", "linux/amd64"])
         #expect(request.buildArgs == ["VERSION=2"])
+        #expect(request.labels == ["team=web"])
+        #expect(request.secrets["token"]?.standardizedFileURL == secret.standardizedFileURL)
         #expect(request.target == "runtime")
         #expect(request.noCache)
+        #expect(request.pull)
+    }
+
+    @Test("SSH forwarding needs an agent")
+    func sshAgent() throws {
+        let folder = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let dockerfile = folder.appending(path: "Dockerfile")
+        try "FROM alpine".write(to: dockerfile, atomically: true, encoding: .utf8)
+        var draft = ImageBuildDraft(dockerfile: dockerfile)
+        draft.forwardSSHAgent = true
+        #expect(draft.request(environment: [:]) == .failure(.noSSHAgent))
+        #expect(try draft.request(environment: ["SSH_AUTH_SOCK": "/tmp/agent"]).get().forwardSSHAgent)
     }
 
     @Test("An empty Dockerfile field uses the folder's Dockerfile; a relative one is in the folder")
@@ -100,11 +128,50 @@ struct ImageBuildDraftTests {
         draft.tag = "app@sha256:abc"
         #expect(draft.request() == .failure(.invalidTag))
         draft.tag = "app"
-        draft.buildArgs = "=x"
+        draft.otherTags = [KeyValueEntry(key: "bad name")]
+        #expect(draft.request() == .failure(.invalidOtherTag("bad name")))
+        draft.otherTags = []
+        draft.buildForARM64 = false
+        #expect(draft.request() == .failure(.noPlatform))
+        draft.buildForARM64 = true
+        draft.buildArgs = [KeyValueEntry(value: "x")]
         #expect(draft.request() == .failure(.invalidBuildArgs))
-        draft.buildArgs = ""
+        draft.buildArgs = []
+        draft.labels = [KeyValueEntry(key: "a=b")]
+        #expect(draft.request() == .failure(.invalidLabels))
+        draft.labels = []
+        draft.secrets = [KeyValueEntry(key: "token", value: "missing.txt")]
+        #expect(draft.request() == .failure(.secretFileNotFound("token")))
+        draft.secrets = []
         draft.target = "two words"
         #expect(draft.request() == .failure(.invalidTarget))
+    }
+}
+
+@Suite("Dockerfile summary")
+struct DockerfileSummaryTests {
+    @Test("Stages, base images and ARGs")
+    func parse() {
+        let summary = DockerfileSummary.parse("""
+            # syntax=docker/dockerfile:1
+            ARG NODE_VERSION=22 \\
+                REGISTRY="docker.io"
+            FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-alpine AS build
+            ARG APP_ENV
+            ARG NODE_VERSION
+            RUN npm ci
+            from build as test
+            FROM nginx:alpine
+            ARG LABEL='hello world'
+            """)
+        #expect(summary.stages.count == 3)
+        #expect(summary.stageNames == ["build", "test"])
+        #expect(summary.baseImages == ["node:${NODE_VERSION}-alpine", "nginx:alpine"])
+        #expect(summary.arguments.map(\.name) == ["NODE_VERSION", "REGISTRY", "APP_ENV", "LABEL"])
+        #expect(summary.argument(named: "NODE_VERSION")?.defaultValue == "22")
+        #expect(summary.argument(named: "REGISTRY")?.defaultValue == "docker.io")
+        #expect(summary.argument(named: "APP_ENV")?.defaultValue == nil)
+        #expect(summary.argument(named: "LABEL")?.defaultValue == "hello world")
     }
 }
 

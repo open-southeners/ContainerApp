@@ -115,9 +115,17 @@ struct ViewSnapshotTests {
         let folder = URL(filePath: "/tmp/ContainerAppSnapshots/web", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let dockerfile = folder.appending(path: "Dockerfile.dev")
-        try "FROM alpine\n".write(to: dockerfile, atomically: true, encoding: .utf8)
+        try """
+            ARG NODE_VERSION=22
+            FROM node:${NODE_VERSION}-alpine AS build
+            ARG APP_ENV=production
+            RUN npm ci && npm run build
+            FROM nginx:alpine AS runtime
+            COPY --from=build /app/dist /usr/share/nginx/html
+            """.write(to: dockerfile, atomically: true, encoding: .utf8)
         model.openBuildSheet(dockerfile: dockerfile)
-        model.buildDraft.buildArgs = "VERSION=1.4\nDEBUG=1"
+        model.buildDraft.buildArgs = [KeyValueEntry(key: "VERSION", value: "1.4"), KeyValueEntry(key: "APP_ENV")]
+        model.buildDraft.labels = [KeyValueEntry(key: "org.opencontainers.image.source", value: "https://example.com/web")]
         try await snapshot(BuildImageSheet(), model: model, size: nil, named: "build-form")
     }
 
