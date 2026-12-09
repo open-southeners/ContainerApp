@@ -82,7 +82,11 @@ struct MenuBarContainerView: View {
                             .monospacedDigit()
                     }
                     if let fraction = disk.volumeFraction {
-                        CapsuleBar(fraction: fraction, color: StatsPalette.disk)
+                        CapsuleBar(
+                            fraction: fraction, color: StatsPalette.disk,
+                            underFraction: disk.volumeUsedFraction
+                        )
+                        .help(Self.diskHelp(disk))
                     }
                 }
             case .stopped:
@@ -238,6 +242,15 @@ struct MenuBarContainerView: View {
     }
 
     // MARK: Helpers
+
+    /// The disk bar's tooltip: what each part of it stands for.
+    static func diskHelp(_ disk: DiskUsageSummary) -> String {
+        let containers = StatsFormat.diskBytes(UInt64(clamping: disk.totalBytes))
+        guard let capacity = disk.volumeCapacityBytes else { return "Containers: \(containers)" }
+        let size = StatsFormat.diskBytes(UInt64(clamping: capacity))
+        guard let used = disk.volumeUsedBytes else { return "Containers: \(containers) of \(size)" }
+        return "Containers: \(containers) · Used: \(StatsFormat.diskBytes(UInt64(clamping: used))) of \(size)"
+    }
 
     private var statusImage: String {
         switch model.systemStatus {

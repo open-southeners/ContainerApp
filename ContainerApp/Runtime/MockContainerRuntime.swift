@@ -852,7 +852,8 @@ final class MockContainerRuntime: ContainerRuntime {
             dataFolder: URL(filePath: NSHomeDirectory())
                 .appending(path: "Library/Application Support/com.apple.container"),
             // A fixed size, so demo screenshots don't show the real drive's.
-            volumeCapacityBytes: 494_384_795_648
+            volumeCapacityBytes: 494_384_795_648,
+            volumeAvailableBytes: 301_000_000_000
         )
     }
 

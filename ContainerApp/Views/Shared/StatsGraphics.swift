@@ -116,17 +116,27 @@ struct RingGauge: View {
 
 // MARK: - Bar
 
-/// A thin capsule bar filled to `fraction`.
+/// A thin capsule bar filled to `fraction`, optionally over a paler fill to
+/// `underFraction` (the disk bar: the drive's used space, with the container system's
+/// share of it in full colour).
 struct CapsuleBar: View {
     /// 0 to 1.
     let fraction: Double
     var color: Color = StatsPalette.cpu
     var height: CGFloat = 5
+    /// 0 to 1, drawn in a paler `color` behind `fraction`.
+    var underFraction: Double? = nil
 
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
                 Capsule().fill(StatsPalette.track)
+                if let underFraction {
+                    Capsule()
+                        .fill(color.opacity(0.35))
+                        .frame(width: geometry.size.width * max(0, min(1, underFraction)))
+                        .animation(.easeOut(duration: 0.3), value: underFraction)
+                }
                 Capsule()
                     .fill(color)
                     .frame(width: geometry.size.width * max(0, min(1, fraction)))

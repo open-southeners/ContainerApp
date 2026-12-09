@@ -448,7 +448,8 @@ struct FittedDotMatrix: View {
     }
 }
 
-/// The container system's disk space, with its share of the drive, below memory.
+/// The container system's disk space below memory, with a bar of the drive's used
+/// space and the container system's share of it.
 struct DiskRows: View {
     let snapshot: WidgetSnapshot
 
@@ -456,7 +457,10 @@ struct DiskRows: View {
         if let diskBytes = snapshot.diskBytes {
             ValueRow(title: "Disk", value: StatsFormat.diskBytes(diskBytes))
             if let fraction = snapshot.diskFraction {
-                CapsuleBar(fraction: fraction, color: StatsPalette.disk)
+                CapsuleBar(
+                    fraction: fraction, color: StatsPalette.disk,
+                    underFraction: snapshot.diskUsedFraction
+                )
             }
         }
     }

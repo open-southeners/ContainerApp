@@ -77,7 +77,8 @@ struct WidgetSnapshotTests {
             containers: .init(count: 1, active: 1, sizeBytes: 1_000, reclaimableBytes: 0),
             volumes: .init(count: 0, active: 0, sizeBytes: 1_000, reclaimableBytes: 0),
             dataFolder: nil,
-            volumeCapacityBytes: 20_000
+            volumeCapacityBytes: 20_000,
+            volumeAvailableBytes: 12_000
         )
         let running = WidgetSnapshot.make(
             status: .running, containers: [], statsHistory: [:],
@@ -86,6 +87,9 @@ struct WidgetSnapshotTests {
         #expect(running.diskBytes == 5_000)
         #expect(running.diskFraction == 0.25)
         #expect(usage.volumeFraction == 0.25)
+        #expect(running.diskUsedBytes == 8_000)
+        #expect(running.diskUsedFraction == 0.4)
+        #expect(usage.volumeUsedFraction == 0.4)
 
         let stopped = WidgetSnapshot.make(
             status: .stopped, containers: [], statsHistory: [:],
@@ -93,6 +97,7 @@ struct WidgetSnapshotTests {
         )
         #expect(stopped.diskBytes == nil)
         #expect(stopped.diskFraction == nil)
+        #expect(stopped.diskUsedFraction == nil)
     }
 
     @Test("Snapshots written before disk usage still read")
@@ -102,13 +107,17 @@ struct WidgetSnapshotTests {
         decoder.dateDecodingStrategy = .iso8601
         let snapshot = try decoder.decode(WidgetSnapshot.self, from: Data(json.utf8))
         #expect(snapshot.diskBytes == nil)
+        #expect(snapshot.diskUsedFraction == nil)
     }
 
-    @Test("The drive's size is read for a folder that doesn't exist yet")
-    func volumeCapacity() {
+    @Test("The drive's size and free space are read for a folder that doesn't exist yet")
+    func volumeSpace() throws {
         let missing = FileManager.default.temporaryDirectory.appending(path: "no-such-\(UUID())/deeper")
-        #expect((DiskUsageSummary.volumeCapacity(at: missing) ?? 0) > 0)
-        #expect(DiskUsageSummary.volumeCapacity(at: nil) == nil)
+        let space = try #require(DiskUsageSummary.volumeSpace(at: missing))
+        #expect(space.capacity > 0)
+        let available = try #require(space.available)
+        #expect(available > 0 && available <= space.capacity)
+        #expect(DiskUsageSummary.volumeSpace(at: nil) == nil)
     }
 
     @Test("The reload key changes with states, not with numbers")

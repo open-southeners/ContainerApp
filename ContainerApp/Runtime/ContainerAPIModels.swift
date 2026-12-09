@@ -437,12 +437,14 @@ extension NetworkResource {
 
 extension DiskUsageStats {
     func toDiskUsageSummary(dataFolder: URL?) -> DiskUsageSummary {
-        DiskUsageSummary(
+        let space = DiskUsageSummary.volumeSpace(at: dataFolder)
+        return DiskUsageSummary(
             images: images.toUsage(),
             containers: containers.toUsage(),
             volumes: volumes.toUsage(),
             dataFolder: dataFolder,
-            volumeCapacityBytes: DiskUsageSummary.volumeCapacity(at: dataFolder)
+            volumeCapacityBytes: space?.capacity,
+            volumeAvailableBytes: space?.available
         )
     }
 }

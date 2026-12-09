@@ -81,6 +81,7 @@ extension WidgetSnapshot {
             memoryLimitBytes: 2 << 30,
             diskBytes: 14_200_000_000,
             diskCapacityBytes: 494_384_795_648,
+            diskUsedBytes: 193_384_795_648,
             containers: [
                 Container(id: "web", name: "web", image: "nginx:latest", state: .running,
                           cpuPercent: 12, memoryBytes: 24 << 20, cpuHistory: wave(12, 6)),
