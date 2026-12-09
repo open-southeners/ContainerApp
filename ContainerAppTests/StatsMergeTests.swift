@@ -207,6 +207,61 @@ struct StatsMergeTests {
         let c = try #require(vm.containers.first { $0.id == "c1" })
         #expect(c.memoryText != nil, "memoryText should be set from stats")
     }
+
+    // MARK: Keeping numbers through a refresh
+
+    private func summary(_ id: String, _ state: ContainerState, cpu: String? = nil, memory: String? = nil) -> ContainerSummary {
+        var container = ContainerSummary(id: id, name: id, image: "alpine", state: state,
+                                         status: nil, command: nil, createdAt: nil, startedAt: nil,
+                                         ports: nil, cpuText: cpu, memoryText: memory)
+        if cpu != nil { container.cpuPercent = 12.5 }
+        if memory != nil { container.memoryUsageBytes = 24 << 20 }
+        return container
+    }
+
+    @Test("A refreshed list keeps running containers' last CPU and memory until new stats come")
+    func carryingStats() {
+        let previous = [
+            summary("web", .running, cpu: "12.5%", memory: "24 MiB"),
+            summary("db", .running, cpu: "3.0%", memory: "300 MiB"),
+            summary("old", .stopped),
+        ]
+        let fresh = [summary("web", .running), summary("db", .stopped), summary("new", .running)]
+
+        let merged = ContainersViewModel.carryingStats(into: fresh, from: previous)
+
+        let web = try! #require(merged.first { $0.id == "web" })
+        #expect(web.cpuText == "12.5%")
+        #expect(web.cpuPercent == 12.5)
+        #expect(web.memoryText == "24 MiB")
+        #expect(web.memoryUsageBytes == 24 << 20)
+        // A container that stopped, or that wasn't running before, shows no numbers.
+        #expect(merged.first { $0.id == "db" }?.cpuText == nil)
+        #expect(merged.first { $0.id == "new" }?.cpuText == nil)
+        #expect(merged.map(\.id) == ["web", "db", "new"])
+    }
+
+    @Test("Refreshing keeps a container's numbers when the stats skip it")
+    @MainActor
+    func refreshKeepsNumbers() async throws {
+        let mock = TrackedMockRuntime()
+        mock.stubbedContainers = [summary("c1", .running)]
+        mock.stubbedStats = [
+            ContainerStats(
+                id: "c1", name: nil, cpuPercent: nil, cpuUsageUsec: 1_000,
+                memoryUsageBytes: 24 << 20, memoryLimitBytes: nil,
+                memoryText: nil, networkText: nil, blockIOText: nil
+            ),
+        ]
+        let vm = ContainersViewModel(runtime: mock)
+        await vm.refresh()
+        let before = try #require(vm.containers.first?.memoryText)
+
+        // The next sample misses it (stopping, or sampled too late).
+        mock.stubbedStats = []
+        await vm.refresh()
+        #expect(vm.containers.first?.memoryText == before)
+    }
 }
 
 // MARK: - TrackedMockRuntime

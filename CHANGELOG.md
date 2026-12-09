@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The containers table's **CPU** and **Memory** columns no longer go blank while the dashboard refreshes (after starting or stopping a container, or every few seconds): running containers keep their last figures until new ones arrive.
 - The **Containers** (large) and **Running Containers** (medium) widgets no longer cut off their top and bottom since the disk rows were added: the large widget lists as many containers as fit, and the medium widget's CPU graph gives up a row when it needs the room.
 
 ## [1.9.0] - 2026-12-08

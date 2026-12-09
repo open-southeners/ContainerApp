@@ -404,7 +404,9 @@ final class ContainersViewModel {
             // for the current cycle and routes through the central error handler.
             async let fetchedContainers = runtime.listContainers()
             async let fetchedStatus = runtime.systemStatus()
-            containers = try await fetchedContainers
+            // Stats arrive after the list (they sample every container), so running
+            // containers keep their last numbers until then instead of going blank.
+            containers = Self.carryingStats(into: try await fetchedContainers, from: containers)
             systemStatus = try await fetchedStatus
             errorMessage = nil
         } catch {
@@ -586,7 +588,8 @@ final class ContainersViewModel {
         guard let freshContainers = try? await fetchedContainers,
               let freshStats = try? await fetchedStats else { return }
 
-        containers = freshContainers
+        // A container the stats skipped (it was stopping) keeps its last numbers.
+        containers = Self.carryingStats(into: freshContainers, from: containers)
         // Compose commands may stop or recreate their project's containers.
         for project in composeProjects where busyComposeProjects.contains(project.id) {
             stopWatcher.expectStop(of: Self.serviceStatuses(for: project, containers: []).map(\.id))
@@ -777,6 +780,25 @@ final class ContainersViewModel {
                 m.memoryText = formatter.string(fromByteCount: Int64(usageBytes))
             }
             return m
+        }
+    }
+
+    /// A fresh container list with the CPU and memory figures of `previous` copied onto
+    /// the containers that are still running, since the list itself carries none.
+    nonisolated static func carryingStats(
+        into fresh: [ContainerSummary], from previous: [ContainerSummary]
+    ) -> [ContainerSummary] {
+        let byID = Dictionary(previous.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return fresh.map { container in
+            guard container.state == .running, let old = byID[container.id], old.state == .running else {
+                return container
+            }
+            var merged = container
+            merged.cpuPercent = merged.cpuPercent ?? old.cpuPercent
+            merged.cpuText = merged.cpuText ?? old.cpuText
+            merged.memoryUsageBytes = merged.memoryUsageBytes ?? old.memoryUsageBytes
+            merged.memoryText = merged.memoryText ?? old.memoryText
+            return merged
         }
     }
 
