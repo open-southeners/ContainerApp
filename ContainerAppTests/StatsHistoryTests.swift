@@ -77,16 +77,27 @@ struct StatsHistoryTests {
         #expect(history.samples.first?.cpuPercent == 5)
     }
 
-    @Test("System CPU is summed core use over summed allocated cores")
+    @Test("System CPU is summed core use over the Mac's cores")
     func systemCombine() {
         let combined = SystemStatsHistory.combine(
             [stats("a", cpu: 100, memory: 100, limit: 1_000), stats("b", cpu: 50, memory: 300, limit: 1_000), stats("c", memory: 50)],
-            cpus: ["a": 2, "b": 2, "c": 4]
+            hostCores: 10
         )
-        // 150 core-% over 4 cores; c has no CPU reading yet so its cores don't count.
-        #expect(combined.cpuPercent == 37.5)
+        // 150 core-% over 10 cores; c has no CPU reading yet and adds nothing.
+        #expect(combined.cpuPercent == 15)
         #expect(combined.memoryBytes == 450)
-        #expect(combined.memoryLimitBytes == 2_000)
+        #expect(combined.memoryAllocatedBytes == 2_000)
+    }
+
+    @Test("System memory is a share of the Mac's, with the allocated limits behind it")
+    func systemMemory() {
+        var history = SystemStatsHistory()
+        #expect(history.memoryFraction == 0)
+        history.record(cpuPercent: 5, memoryBytes: 2_000, memoryAllocatedBytes: 6_000, hostMemoryBytes: 8_000)
+        #expect(history.memoryFraction == 0.25)
+        #expect(history.memoryAllocatedFraction == 0.75)
+        history.record(cpuPercent: 5, memoryBytes: 2_000, memoryAllocatedBytes: 20_000, hostMemoryBytes: 8_000)
+        #expect(history.memoryAllocatedFraction == 1)
     }
 
     @Test("Dot grid lights at least one row for any load and never more than all")

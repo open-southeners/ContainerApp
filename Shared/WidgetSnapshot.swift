@@ -40,7 +40,10 @@ struct WidgetSnapshot: Codable, Sendable, Equatable {
     /// Combined CPU of every running container, oldest first, 0–100.
     var cpuHistory: [Double]
     var memoryBytes: UInt64
+    /// This Mac's memory (older snapshots hold the containers' limits).
     var memoryLimitBytes: UInt64
+    /// The running containers' memory limits added up; nil in older snapshots.
+    var memoryAllocatedBytes: UInt64? = nil
     /// Disk space the container system uses (images, containers and volumes); nil
     /// until it's been read, and in snapshots from older versions.
     var diskBytes: UInt64? = nil
@@ -57,6 +60,12 @@ struct WidgetSnapshot: Codable, Sendable, Equatable {
 
     var memoryFraction: Double {
         memoryLimitBytes > 0 ? min(1, Double(memoryBytes) / Double(memoryLimitBytes)) : 0
+    }
+
+    /// `memoryAllocatedBytes` as a share of the Mac's memory; nil when unknown.
+    var memoryAllocatedFraction: Double? {
+        guard let memoryAllocatedBytes, memoryLimitBytes > 0 else { return nil }
+        return min(1, Double(memoryAllocatedBytes) / Double(memoryLimitBytes))
     }
 
     /// `diskBytes` as a share of the drive; nil when either is unknown.

@@ -676,11 +676,13 @@ final class ContainersViewModel {
         }
         statsHistory = history
 
-        let combined = SystemStatsHistory.combine(stats, cpus: cpus)
+        let host = HostHardware.current
+        let combined = SystemStatsHistory.combine(stats, hostCores: host.cores)
         systemStatsHistory.record(
             cpuPercent: combined.cpuPercent,
             memoryBytes: combined.memoryBytes,
-            memoryLimitBytes: combined.memoryLimitBytes
+            memoryAllocatedBytes: combined.memoryAllocatedBytes,
+            hostMemoryBytes: host.memoryBytes
         )
     }
 

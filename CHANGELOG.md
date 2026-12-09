@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **CPU and memory are measured against this Mac**: the menu bar's CPU graph, the popover and the widgets show the running containers' CPU as a share of the Mac's cores, and their memory as a share of its RAM, instead of a share of what the containers were given. The memory bar also shows, paler, what the containers' memory limits add up to (capped at the Mac's memory, which they can exceed); hover over the CPU figure or the memory bar in the popover for the numbers.
 - The **disk bar** in the menu bar popover and the medium and large widgets now fills to the space used on the whole drive, with the container system's share of it in full colour at the start; hover over it in the popover to see both sizes and the drive's capacity.
 
 ### Fixed

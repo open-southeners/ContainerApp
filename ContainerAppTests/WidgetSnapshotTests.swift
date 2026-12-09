@@ -38,7 +38,7 @@ struct WidgetSnapshotTests {
         var history = ContainerStatsHistory()
         history.record(stats("web", memory: 24 << 20), cpus: 2, at: Date(timeIntervalSince1970: 0))
         var system = SystemStatsHistory()
-        system.record(cpuPercent: 30, memoryBytes: 512 << 20, memoryLimitBytes: 2 << 30)
+        system.record(cpuPercent: 30, memoryBytes: 512 << 20, memoryAllocatedBytes: 1 << 30, hostMemoryBytes: 2 << 30)
 
         let snapshot = WidgetSnapshot.make(
             status: .running,
@@ -52,12 +52,13 @@ struct WidgetSnapshotTests {
         #expect(web.cpuHistory == [20])
         #expect(snapshot.cpuPercent == 30)
         #expect(snapshot.memoryFraction == 0.25)
+        #expect(snapshot.memoryAllocatedFraction == 0.5)
     }
 
     @Test("A stopped system shows no containers or numbers")
     func stoppedSystem() {
         var system = SystemStatsHistory()
-        system.record(cpuPercent: 30, memoryBytes: 512, memoryLimitBytes: 1024)
+        system.record(cpuPercent: 30, memoryBytes: 512, memoryAllocatedBytes: 1024, hostMemoryBytes: 2048)
         let snapshot = WidgetSnapshot.make(
             status: .stopped,
             containers: [summary("web", .running)],

@@ -89,6 +89,7 @@ final class WidgetBridge {
     private static func sameNumbers(_ lhs: WidgetSnapshot, _ rhs: WidgetSnapshot?) -> Bool {
         guard let rhs else { return false }
         return lhs.cpuHistory == rhs.cpuHistory && lhs.memoryBytes == rhs.memoryBytes
+            && lhs.memoryAllocatedBytes == rhs.memoryAllocatedBytes
             && lhs.diskBytes == rhs.diskBytes && lhs.diskUsedBytes == rhs.diskUsedBytes
             && lhs.containers == rhs.containers
     }
@@ -128,7 +129,8 @@ extension WidgetSnapshot {
             system: system,
             cpuHistory: running ? systemHistory.cpuPercents : [],
             memoryBytes: running ? systemHistory.memoryBytes : 0,
-            memoryLimitBytes: running ? systemHistory.memoryLimitBytes : 0,
+            memoryLimitBytes: running ? systemHistory.hostMemoryBytes : 0,
+            memoryAllocatedBytes: running ? systemHistory.memoryAllocatedBytes : nil,
             diskBytes: running ? diskUsage.map { UInt64(clamping: $0.totalBytes) } : nil,
             diskCapacityBytes: running ? diskUsage?.volumeCapacityBytes.map { UInt64(clamping: $0) } : nil,
             diskUsedBytes: running ? diskUsage?.volumeUsedBytes.map { UInt64(clamping: $0) } : nil,

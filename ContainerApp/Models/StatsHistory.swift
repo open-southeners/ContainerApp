@@ -93,47 +93,74 @@ struct SystemStatsHistory: Hashable, Sendable {
     /// 48 columns at the 2-second poll is the last ~1.5 minutes.
     static let capacity = 48
 
-    /// Combined CPU as a share of all running containers' allocated cores, 0–100.
+    /// Combined CPU of the running containers as a share of this Mac's cores, 0–100.
     private(set) var cpuPercents: [Double] = []
+    /// Memory the running containers use.
     private(set) var memoryBytes: UInt64 = 0
-    private(set) var memoryLimitBytes: UInt64 = 0
+    /// The running containers' memory limits added up: what they may grow to, which
+    /// isn't set aside up front and can exceed the Mac's memory.
+    private(set) var memoryAllocatedBytes: UInt64 = 0
+    /// This Mac's physical memory.
+    private(set) var hostMemoryBytes: UInt64 = 0
 
     var latestCPUPercent: Double? { cpuPercents.last }
+
+    /// `memoryBytes` as a share of the Mac's memory, 0…1.
+    var memoryFraction: Double {
+        hostMemoryBytes > 0 ? min(1, Double(memoryBytes) / Double(hostMemoryBytes)) : 0
+    }
+
+    /// `memoryAllocatedBytes` as a share of the Mac's memory, 0…1.
+    var memoryAllocatedFraction: Double {
+        hostMemoryBytes > 0 ? min(1, Double(memoryAllocatedBytes) / Double(hostMemoryBytes)) : 0
+    }
 
     /// The CPU value the menu bar graphs treat as full height, so the menu bar line and
     /// the popover's grid share one scale.
     var cpuScale: Double { StatsScale.cpu(for: cpuPercents) }
 
-    mutating func record(cpuPercent: Double, memoryBytes: UInt64, memoryLimitBytes: UInt64) {
+    mutating func record(
+        cpuPercent: Double, memoryBytes: UInt64, memoryAllocatedBytes: UInt64, hostMemoryBytes: UInt64
+    ) {
         cpuPercents.append(min(100, max(0, cpuPercent)))
         if cpuPercents.count > Self.capacity {
             cpuPercents.removeFirst(cpuPercents.count - Self.capacity)
         }
         self.memoryBytes = memoryBytes
-        self.memoryLimitBytes = memoryLimitBytes
+        self.memoryAllocatedBytes = memoryAllocatedBytes
+        self.hostMemoryBytes = hostMemoryBytes
     }
 
     mutating func reset() { self = SystemStatsHistory() }
 
     /// Builds one system sample from per-container stats. CPU is the summed core use
-    /// over the summed allocated cores; containers without a CPU reading are skipped.
+    /// over the Mac's cores (containers without a CPU reading yet add nothing); memory
+    /// is what they use and what their limits add up to.
     nonisolated static func combine(
         _ stats: [ContainerStats],
-        cpus: [String: Int]
-    ) -> (cpuPercent: Double, memoryBytes: UInt64, memoryLimitBytes: UInt64) {
+        hostCores: Int
+    ) -> (cpuPercent: Double, memoryBytes: UInt64, memoryAllocatedBytes: UInt64) {
         var coreUse = 0.0
-        var cores = 0
         var memory: UInt64 = 0
         var limit: UInt64 = 0
         for entry in stats {
-            if let cpu = entry.cpuPercent {
-                coreUse += cpu
-                cores += cpus[entry.id] ?? 1
-            }
+            coreUse += entry.cpuPercent ?? 0
             memory += entry.memoryUsageBytes ?? 0
             limit += entry.memoryLimitBytes ?? 0
         }
-        let percent = cores > 0 ? coreUse / Double(cores) : 0
+        let percent = hostCores > 0 ? coreUse / Double(hostCores) : 0
         return (percent, memory, limit)
     }
+}
+
+/// The Mac's own CPU cores and memory, which the menu bar's system figures are
+/// measured against.
+struct HostHardware: Sendable, Hashable {
+    var cores: Int
+    var memoryBytes: UInt64
+
+    static let current = HostHardware(
+        cores: ProcessInfo.processInfo.activeProcessorCount,
+        memoryBytes: ProcessInfo.processInfo.physicalMemory
+    )
 }

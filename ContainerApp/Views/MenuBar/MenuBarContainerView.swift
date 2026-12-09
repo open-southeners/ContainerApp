@@ -47,6 +47,7 @@ struct MenuBarContainerView: View {
                     .font(.caption)
                     .fontWeight(.medium)
                     .monospacedDigit()
+                    .help("Of this Mac's \(HostHardware.current.cores) cores")
             } else {
                 Label(model.systemStatus.displayName, systemImage: statusImage)
                     .font(.caption)
@@ -69,10 +70,10 @@ struct MenuBarContainerView: View {
                         .monospacedDigit()
                 }
                 CapsuleBar(
-                    fraction: history.memoryLimitBytes > 0
-                        ? Double(history.memoryBytes) / Double(history.memoryLimitBytes) : 0,
-                    color: StatsPalette.memory
+                    fraction: history.memoryFraction, color: StatsPalette.memory,
+                    underFraction: history.memoryAllocatedFraction
                 )
+                .help(Self.memoryHelp(history))
                 if let disk = model.diskUsage {
                     HStack {
                         Text("Disk")
@@ -242,6 +243,14 @@ struct MenuBarContainerView: View {
     }
 
     // MARK: Helpers
+
+    /// The memory bar's tooltip: what each part of it stands for.
+    static func memoryHelp(_ history: SystemStatsHistory) -> String {
+        let used = StatsFormat.bytes(history.memoryBytes)
+        let allocated = StatsFormat.bytes(history.memoryAllocatedBytes)
+        let host = StatsFormat.bytes(history.hostMemoryBytes)
+        return "Used: \(used) · Allocated: \(allocated) of \(host)"
+    }
 
     /// The disk bar's tooltip: what each part of it stands for.
     static func diskHelp(_ disk: DiskUsageSummary) -> String {

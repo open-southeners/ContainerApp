@@ -210,7 +210,10 @@ struct ContainersWidgetView: View {
                         FittedDotMatrix(values: snapshot.cpuHistory, rows: 6, fitsHeight: true)
                         ValueRow(title: "CPU", value: StatsFormat.percent(snapshot.cpuPercent))
                         ValueRow(title: "Memory", value: StatsFormat.bytes(snapshot.memoryBytes))
-                        CapsuleBar(fraction: snapshot.memoryFraction, color: StatsPalette.memory)
+                        CapsuleBar(
+                            fraction: snapshot.memoryFraction, color: StatsPalette.memory,
+                            underFraction: snapshot.memoryAllocatedFraction
+                        )
                         DiskRows(snapshot: snapshot)
                     } else {
                         Spacer(minLength: 0)
@@ -362,7 +365,10 @@ struct OverviewWidgetView: View {
                 FittedDotMatrix(values: snapshot.cpuHistory, rows: 6)
                     .padding(.top, 2)
                 ValueRow(title: "Memory", value: StatsFormat.bytes(snapshot.memoryBytes))
-                CapsuleBar(fraction: snapshot.memoryFraction, color: StatsPalette.memory)
+                CapsuleBar(
+                    fraction: snapshot.memoryFraction, color: StatsPalette.memory,
+                    underFraction: snapshot.memoryAllocatedFraction
+                )
                 DiskRows(snapshot: snapshot)
             } else {
                 SystemNotRunning(system: snapshot.system)
