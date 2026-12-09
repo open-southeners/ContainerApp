@@ -12,7 +12,7 @@ settings:
     # packages) is built for Intel.
     ARCHS: arm64
     # The app's version, shared by the widget extension (which must match the app).
-    MARKETING_VERSION: "1.9.0"
+    MARKETING_VERSION: "1.10.0"
     # Sparkle compares CFBundleVersion to decide whether a release is newer, so the build
     # number follows the version.
     CURRENT_PROJECT_VERSION: $(MARKETING_VERSION)

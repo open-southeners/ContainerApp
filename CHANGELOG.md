@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-09
+
 ### Added
 
 - **Run containers**, like `container run -d`: **Run Container** in the toolbar (⇧⌘N), or **Run** on an image's panel and right-click menu, opens a sheet that creates a container from an image and starts it, pulling the image first when it isn't on this Mac. Set its name, platform (including amd64 images under Rosetta), command, entrypoint, working directory and user; publish ports (`8080` → `80`, `/udp`, or `127.0.0.1:` to keep a port local); mount folders from this Mac or volumes (created if they don't exist, `:ro` for read-only); add environment variables and labels; pick a network; give it its own CPUs and memory instead of the system's defaults; and turn on `--rm`, `--init`, `--read-only`, `--rosetta`, `--ssh` or `--virtualization`. The sheet shows the equivalent `container run` command to copy, and the image download's progress while it starts; the new container is selected once it runs.
@@ -222,7 +224,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - XcodeGen `project.yml` as the sole source of truth for the Xcode project (`.xcodeproj` is gitignored).
 - App Sandbox disabled; `NSAppleEventsUsageDescription` declared for Terminal scripting.
 
-[Unreleased]: https://github.com/open-southeners/ContainerApp/compare/1.9.0...HEAD
+[Unreleased]: https://github.com/open-southeners/ContainerApp/compare/1.10.0...HEAD
+[1.10.0]: https://github.com/open-southeners/ContainerApp/compare/1.9.0...1.10.0
 [1.9.0]: https://github.com/open-southeners/ContainerApp/compare/1.8.0...1.9.0
 [1.8.0]: https://github.com/open-southeners/ContainerApp/compare/1.7.0...1.8.0
 [1.7.0]: https://github.com/open-southeners/ContainerApp/compare/1.6.0...1.7.0
