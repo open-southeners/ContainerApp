@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The **disk bar** in the menu bar popover and the medium and large widgets now fills to the space used on the whole drive, with the container system's share of it in full colour at the start; hover over it in the popover to see both sizes and the drive's capacity.
 
+### Fixed
+
+- The **Containers** (large) and **Running Containers** (medium) widgets no longer cut off their top and bottom since the disk rows were added: the large widget lists as many containers as fit, and the medium widget's CPU graph gives up a row when it needs the room.
+
 ## [1.9.0] - 2026-12-08
 
 ### Added

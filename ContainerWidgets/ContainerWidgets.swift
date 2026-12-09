@@ -197,18 +197,24 @@ struct ContainersWidgetView: View {
         if let snapshot = entry.snapshot {
             HStack(alignment: .top, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("Container system", systemImage: "server.rack")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    SystemStatusLabel(system: snapshot.system)
-                    Spacer(minLength: 0)
+                    HStack {
+                        Label("System", systemImage: "server.rack")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        StatusDot(system: snapshot.system)
+                    }
                     if snapshot.system == .running {
-                        FittedDotMatrix(values: snapshot.cpuHistory, rows: 6)
+                        // Gives up rows when the disk lines need the room.
+                        FittedDotMatrix(values: snapshot.cpuHistory, rows: 6, fitsHeight: true)
                         ValueRow(title: "CPU", value: StatsFormat.percent(snapshot.cpuPercent))
                         ValueRow(title: "Memory", value: StatsFormat.bytes(snapshot.memoryBytes))
                         CapsuleBar(fraction: snapshot.memoryFraction, color: StatsPalette.memory)
                         DiskRows(snapshot: snapshot)
+                    } else {
+                        Spacer(minLength: 0)
+                        SystemStatusLabel(system: snapshot.system)
                     }
                     StaleNote(entry: entry)
                 }
@@ -251,30 +257,21 @@ struct ContainersWidgetView: View {
 struct OverviewWidgetView: View {
     let entry: SnapshotEntry
 
-    /// Container rows that fit under the system card.
-    private static let maxRows = 7
-
     var body: some View {
         if let snapshot = entry.snapshot {
             VStack(alignment: .leading, spacing: 8) {
                 systemCard(snapshot)
 
                 if snapshot.system == .running {
-                    let running = Array(snapshot.running.prefix(Self.maxRows))
-                    let stopped = Array(snapshot.notRunning.prefix(Self.maxRows - running.count))
-                    containersCard(
-                        title: "Running · \(snapshot.running.count)", systemImage: "play.circle",
-                        containers: running, empty: "No containers are running."
-                    )
-                    if !stopped.isEmpty {
-                        containersCard(
-                            title: "Stopped · \(snapshot.notRunning.count)", systemImage: "stop.circle",
-                            containers: stopped, empty: nil
-                        )
+                    // As many rows as the space left holds: the system card's height
+                    // changes with the disk rows, and clipped content gets centred.
+                    GeometryReader { geometry in
+                        containerCards(snapshot, height: geometry.size.height)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     }
+                } else {
+                    Spacer(minLength: 0)
                 }
-
-                Spacer(minLength: 0)
 
                 HStack {
                     if entry.isStale {
@@ -300,6 +297,45 @@ struct OverviewWidgetView: View {
         } else {
             NoSnapshot()
         }
+    }
+
+    @ViewBuilder
+    private func containerCards(_ snapshot: WidgetSnapshot, height: CGFloat) -> some View {
+        let budget = Self.rowBudget(
+            height: height, running: snapshot.running.count, stopped: snapshot.notRunning.count
+        )
+        VStack(alignment: .leading, spacing: Self.cardSpacing) {
+            containersCard(
+                title: "Running · \(snapshot.running.count)", systemImage: "play.circle",
+                containers: Array(snapshot.running.prefix(budget.running)),
+                empty: "No containers are running."
+            )
+            if budget.stopped > 0 {
+                containersCard(
+                    title: "Stopped · \(snapshot.notRunning.count)", systemImage: "stop.circle",
+                    containers: Array(snapshot.notRunning.prefix(budget.stopped)), empty: nil
+                )
+            }
+        }
+    }
+
+    // A containers card: vertical padding, title (about 13 pt, rounded up) and its
+    // bottom padding, then rows with the stack's spacing above each.
+    private static let cardSpacing: CGFloat = 8
+    private static let cardChrome: CGFloat = 16 + 14 + 2
+    private static let rowPitch: CGFloat = ContainerRow.height + 2
+
+    /// How many running and stopped containers fit in `height`: running first, then a
+    /// stopped card if a row of it still fits.
+    static func rowBudget(height: CGFloat, running: Int, stopped: Int) -> (running: Int, stopped: Int) {
+        func rows(in height: CGFloat) -> Int {
+            max(0, Int(((height - cardChrome) / rowPitch).rounded(.down)))
+        }
+        let shownRunning = min(running, rows(in: height))
+        // An empty running card shows a one-line message instead.
+        let runningCard = cardChrome + CGFloat(max(shownRunning, 1)) * rowPitch
+        let shownStopped = min(stopped, rows(in: height - runningCard - cardSpacing))
+        return (shownRunning, shownStopped)
     }
 
     private func systemCard(_ snapshot: WidgetSnapshot) -> some View {
@@ -366,6 +402,8 @@ struct OverviewWidgetView: View {
 /// A container: state dot, name, CPU bar and percentage (or its state), and
 /// optionally a stop or start button. Tapping the name opens it in the app.
 struct ContainerRow: View {
+    static let height: CGFloat = 21
+
     let container: WidgetSnapshot.Container
     let showsButton: Bool
 
@@ -400,7 +438,7 @@ struct ContainerRow: View {
             }
         }
         .font(.callout)
-        .frame(height: 21)
+        .frame(height: Self.height)
     }
 }
 
@@ -431,20 +469,35 @@ struct StartStopButton: View {
 /// A dot matrix as wide as the space offered, one column per sample.
 struct FittedDotMatrix: View {
     let values: [Double]
+    /// How many rows it has, or at most has when `fitsHeight` is on.
     let rows: Int
+    /// Take as many rows (down to 2) as the height offered holds, for columns whose
+    /// other content may not leave room for all of them.
+    var fitsHeight = false
 
     private static let dot: CGFloat = 4
     private static let spacing: CGFloat = 2
 
+    private static func height(rows: Int) -> CGFloat {
+        CGFloat(rows) * (dot + spacing) - spacing
+    }
+
     var body: some View {
         GeometryReader { geometry in
             let columns = max(1, Int((geometry.size.width + Self.spacing) / (Self.dot + Self.spacing)))
+            let shownRows = fitsHeight
+                ? min(rows, max(2, Int((geometry.size.height + Self.spacing) / (Self.dot + Self.spacing))))
+                : rows
             // Scaled to the columns that fit, so a peak scrolled out of view doesn't flatten the rest.
             DotMatrixGraph(values: values, maximum: StatsScale.cpu(for: values.suffix(columns)), columns: columns,
-                           rows: rows, color: StatsPalette.cpu, dotSize: Self.dot, spacing: Self.spacing)
+                           rows: shownRows, color: StatsPalette.cpu, dotSize: Self.dot, spacing: Self.spacing)
                 .widgetAccentable()
+                .frame(maxHeight: .infinity, alignment: .bottom)
         }
-        .frame(height: CGFloat(rows) * (Self.dot + Self.spacing) - Self.spacing)
+        .frame(
+            minHeight: fitsHeight ? Self.height(rows: 2) : Self.height(rows: rows),
+            maxHeight: Self.height(rows: rows)
+        )
     }
 }
 
