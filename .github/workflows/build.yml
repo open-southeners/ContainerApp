@@ -86,7 +86,7 @@ jobs:
           fi
 
       - name: Select Xcode
-        uses: maxim-lobanov/setup-xcode@v1
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: '26'
 
@@ -121,6 +121,7 @@ jobs:
 
       - name: Test
         run: |
+          # shellcheck disable=SC2086 # XCODEBUILD_FLAGS is split into arguments on purpose
           xcodebuild \
             -scheme ContainerApp \
             -destination 'platform=macOS,arch=arm64' \
@@ -153,6 +154,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # shellcheck disable=SC2086 # XCODEBUILD_FLAGS is split into arguments on purpose
           xcodebuild \
             -scheme ContainerApp \
             -configuration Release \
@@ -203,6 +205,7 @@ jobs:
           security import "${RUNNER_TEMP}/developer-id.p12" -k "${KEYCHAIN}" -P "${APPLE_CERTIFICATE_PASSWORD}" -T /usr/bin/codesign
           rm -f "${RUNNER_TEMP}/developer-id.p12"
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "${KEYCHAIN_PASSWORD}" "${KEYCHAIN}" > /dev/null
+          # shellcheck disable=SC2046 # one argument per keychain already listed
           security list-keychains -d user -s "${KEYCHAIN}" $(security list-keychains -d user | tr -d '"')
           echo "SIGN_KEYCHAIN=${KEYCHAIN}" >> "$GITHUB_ENV"
 
