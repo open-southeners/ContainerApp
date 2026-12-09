@@ -274,6 +274,8 @@ final class MockContainerRuntime: ContainerRuntime {
     /// `isInUse` is `false` in the seeds; the view model computes it later by
     /// cross-referencing against the container list.
     fileprivate static let seedImages: [ImageSummary] = {
+        // Ages in whole days under a week, whole weeks or whole months: tables show
+        // calendar-relative dates ("last week"), which other ages change with the weekday.
         let now = Date()
         let cal = Calendar.current
         return [
@@ -293,7 +295,7 @@ final class MockContainerRuntime: ContainerRuntime {
                 displayName: "postgres",
                 tag: "17",
                 digestShort: "b4fe23a6cd21",
-                createdAt: cal.date(byAdding: .day, value: -10, to: now),
+                createdAt: cal.date(byAdding: .weekOfYear, value: -2, to: now),
                 sizeBytes: 432_000_000,
                 architectures: ["arm64"]
             ),
@@ -303,7 +305,7 @@ final class MockContainerRuntime: ContainerRuntime {
                 displayName: "redis",
                 tag: "7",
                 digestShort: "c5af34b7de32",
-                createdAt: cal.date(byAdding: .day, value: -7, to: now),
+                createdAt: cal.date(byAdding: .weekOfYear, value: -1, to: now),
                 sizeBytes: 117_000_000,
                 architectures: ["arm64"]
             ),
@@ -313,7 +315,7 @@ final class MockContainerRuntime: ContainerRuntime {
                 displayName: "alpine",
                 tag: "3",
                 digestShort: "d6b045c8ef43",
-                createdAt: cal.date(byAdding: .day, value: -14, to: now),
+                createdAt: cal.date(byAdding: .weekOfYear, value: -3, to: now),
                 sizeBytes: 3_800_000,
                 architectures: ["arm64"]
             ),
@@ -323,7 +325,7 @@ final class MockContainerRuntime: ContainerRuntime {
                 displayName: "busybox",
                 tag: "latest",
                 digestShort: "e7c156d9f054",
-                createdAt: cal.date(byAdding: .day, value: -30, to: now),
+                createdAt: cal.date(byAdding: .month, value: -2, to: now),
                 sizeBytes: 2_100_000,
                 architectures: ["arm64"]
             ),
@@ -335,7 +337,7 @@ final class MockContainerRuntime: ContainerRuntime {
                 displayName: "node",
                 tag: nil,
                 digestShort: "09e378f1b276",
-                createdAt: cal.date(byAdding: .day, value: -21, to: now),
+                createdAt: cal.date(byAdding: .month, value: -1, to: now),
                 sizeBytes: 389_500_000,
                 architectures: ["arm64"]
             ),
@@ -347,7 +349,7 @@ final class MockContainerRuntime: ContainerRuntime {
                 displayName: "ubuntu",
                 tag: "24.04",
                 digestShort: "f8d267e0a165",
-                createdAt: cal.date(byAdding: .day, value: -60, to: now),
+                createdAt: cal.date(byAdding: .month, value: -3, to: now),
                 sizeBytes: 29_900_000,
                 architectures: ["arm64"]
             ),
@@ -1094,30 +1096,32 @@ final class MockContainerRuntime: ContainerRuntime {
     /// stopped worker, one only the stopped old-migrate uses, and an unused one.
     fileprivate static let seedNetworks: [NetworkSummary] = {
         let now = Date()
-        func date(_ days: Int) -> Date? { Calendar.current.date(byAdding: .day, value: -days, to: now) }
+        func date(_ value: Int, _ unit: Calendar.Component) -> Date? {
+            Calendar.current.date(byAdding: unit, value: -value, to: now)
+        }
         func member(_ id: String, _ address: String) -> NetworkSummary.Member {
             NetworkSummary.Member(containerID: id, ipv4Address: address)
         }
         return [
             NetworkSummary(
                 name: "default", mode: .nat, ipv4Subnet: "192.168.64.0/24", ipv4Gateway: "192.168.64.1",
-                ipv6Subnet: "fd7a:9f3c:41e2::/64", createdAt: date(40),
+                ipv6Subnet: "fd7a:9f3c:41e2::/64", createdAt: date(2, .month),
                 labels: ["com.apple.container.resource.role": "builtin"], isBuiltin: true,
                 members: [member("a1b2c3d4e5f6", "192.168.64.2"), member("d4e5f6a1b2c3", "192.168.64.5")]
             ),
             NetworkSummary(
                 name: "backend", mode: .nat, ipv4Subnet: "192.168.65.0/24", ipv4Gateway: "192.168.65.1",
-                ipv6Subnet: nil, createdAt: date(12), labels: [:], isBuiltin: false,
+                ipv6Subnet: nil, createdAt: date(2, .weekOfYear), labels: [:], isBuiltin: false,
                 members: [member("b2c3d4e5f6a1", "192.168.65.2"), member("c3d4e5f6a1b2", "192.168.65.3")]
             ),
             NetworkSummary(
                 name: "migrations", mode: .hostOnly, ipv4Subnet: "192.168.66.0/24", ipv4Gateway: "192.168.66.1",
-                ipv6Subnet: nil, createdAt: date(9), labels: [:], isBuiltin: false,
+                ipv6Subnet: nil, createdAt: date(1, .weekOfYear), labels: [:], isBuiltin: false,
                 members: [member("e5f6a1b2c3d4", "192.168.66.2")]
             ),
             NetworkSummary(
                 name: "staging", mode: .nat, ipv4Subnet: "192.168.67.0/24", ipv4Gateway: "192.168.67.1",
-                ipv6Subnet: nil, createdAt: date(30), labels: [:], isBuiltin: false, members: []
+                ipv6Subnet: nil, createdAt: date(1, .month), labels: [:], isBuiltin: false, members: []
             ),
         ]
     }()
@@ -1126,21 +1130,21 @@ final class MockContainerRuntime: ContainerRuntime {
     /// one named and one anonymous volume nothing mounts.
     fileprivate static let seedVolumes: [VolumeSummary] = {
         let now = Date()
-        func volume(_ name: String, days: Int, size: Int64, usedBy: [String], anonymous: Bool = false) -> VolumeSummary {
+        func volume(_ name: String, _ age: Int, _ unit: Calendar.Component, size: Int64, usedBy: [String], anonymous: Bool = false) -> VolumeSummary {
             VolumeSummary(
                 name: name, driver: "local", format: "ext4",
                 source: "/Users/demo/Library/Application Support/com.apple.container/volumes/\(name)/volume.img",
-                createdAt: Calendar.current.date(byAdding: .day, value: -days, to: now),
+                createdAt: Calendar.current.date(byAdding: unit, value: -age, to: now),
                 labels: anonymous ? ["com.apple.container.resource.anonymous": ""] : [:],
                 isAnonymous: anonymous, sizeBytes: size, usedBy: usedBy
             )
         }
         return [
-            volume("pgdata", days: 12, size: 845_000_000, usedBy: ["b2c3d4e5f6a1"]),
-            volume("redis-data", days: 12, size: 42_600_000, usedBy: ["c3d4e5f6a1b2"]),
-            volume("worker-cache", days: 5, size: 618_000_000, usedBy: ["d4e5f6a1b2c3"]),
-            volume("uploads-backup", days: 30, size: 2_240_000_000, usedBy: []),
-            volume("7c1f0e5a-93b2-4d6e-a8f1-2b9c4e7d0a13", days: 3, size: 96_000_000, usedBy: [], anonymous: true),
+            volume("pgdata", 2, .weekOfYear, size: 845_000_000, usedBy: ["b2c3d4e5f6a1"]),
+            volume("redis-data", 2, .weekOfYear, size: 42_600_000, usedBy: ["c3d4e5f6a1b2"]),
+            volume("worker-cache", 5, .day, size: 618_000_000, usedBy: ["d4e5f6a1b2c3"]),
+            volume("uploads-backup", 1, .month, size: 2_240_000_000, usedBy: []),
+            volume("7c1f0e5a-93b2-4d6e-a8f1-2b9c4e7d0a13", 3, .day, size: 96_000_000, usedBy: [], anonymous: true),
         ]
     }()
 }

@@ -202,7 +202,8 @@ struct ViewSnapshotTests {
 
     /// Detail panels show dates in full, and the demo data's dates follow the clock,
     /// so the selected item's dates are cleared ("–") to keep its reference stable.
-    /// Tables show relative dates ("5 days ago"), which the demo data keeps steady.
+    /// Tables show calendar-relative dates ("5 days ago", "last week"), which the demo
+    /// data keeps steady by using ages in whole days under a week, weeks or months.
     private func undate(_ container: inout ContainerSummary) {
         container.createdAt = nil
         container.startedAt = nil
