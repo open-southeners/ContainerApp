@@ -70,9 +70,10 @@ When the `apple/container` pin or the supported `container-compose` changes, upd
 `ToolchainRequirements` in the same release: users are offered those versions after the app updates.
 
 Release builds are signed with Developer ID (hardened runtime), notarized and stapled by
-`scripts/sign-and-notarize.sh`, using the `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`,
-`APPLE_PASSWORD` and `APPLE_TEAM_ID` secrets, the same ones rcomp uses; a tag build without them fails. Branch/PR builds stay
-ad-hoc. Anything that needs a new hardened-runtime exception must go in
+`scripts/sign-and-notarize.sh`, using the org-wide `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`,
+`APPLE_TEAM_ID` and `APPLE_NOTARY_KEY_BASE64` secrets and the `APPLE_NOTARY_KEY_ID` / `APPLE_NOTARY_ISSUER_ID`
+variables (a team App Store Connect API key, shared by every Open Southeners app); a tag build without them
+fails. Branch/PR builds stay ad-hoc. Anything that needs a new hardened-runtime exception must go in
 `ContainerApp/ContainerApp.entitlements` (today only Apple Events, for Open Shell). 
 
 **In-app updates (Sparkle).** `AppUpdater` wraps `SPUStandardUpdaterController`; it runs only
