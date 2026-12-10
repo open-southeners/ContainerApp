@@ -239,7 +239,9 @@ struct ViewSnapshotTests {
         line: UInt = #line,
         column: UInt = #column
     ) async throws {
-        let hosting = NSHostingView(rootView: view.environment(model))
+        Self.pinScrollerStyle
+        // Overlay scroll bars flash in while content loads, so some renders caught one.
+        let hosting = NSHostingView(rootView: view.environment(model).scrollIndicators(.never))
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: size ?? CGSize(width: 600, height: 400)),
             styleMask: [.borderless],
@@ -286,6 +288,15 @@ struct ViewSnapshotTests {
             Issue.record(Comment(rawValue: failure))
         }
     }
+
+    /// Scroll bars follow the Mac's "Show scroll bars" setting, which changes with a
+    /// connected mouse: always-visible ones take room from lists and sheets. Pinned to
+    /// overlay bars for this process only (the argument domain isn't saved).
+    private static let pinScrollerStyle: Void = {
+        var arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        arguments["AppleShowScrollBars"] = "WhenScrolling"
+        UserDefaults.standard.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+    }()
 
     /// `ContainerAppTests/__Snapshots__/macOS-<major>`.
     private static func referenceDirectory(filePath: StaticString) -> String {
