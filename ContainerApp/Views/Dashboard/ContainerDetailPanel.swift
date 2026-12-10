@@ -38,14 +38,7 @@ struct ContainerDetailPanel: View {
                 .layoutPriority(1)
 
                 // State badge
-                Label(container.state.displayName, systemImage: container.state.systemImage)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(container.state.color)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(container.state.color.opacity(0.15), in: Capsule())
-                    .overlay(Capsule().strokeBorder(container.state.color.opacity(0.4), lineWidth: 1))
-                    .fixedSize()
+                DetailBadge(title: container.state.displayName, systemImage: container.state.systemImage, color: container.state.color)
 
                 Spacer()
 

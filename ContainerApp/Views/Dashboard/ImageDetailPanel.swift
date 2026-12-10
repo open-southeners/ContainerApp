@@ -55,11 +55,11 @@ struct ImageDetailPanel: View {
                 .layoutPriority(1)
 
                 if let tag = image.tag {
-                    badge(tag, color: .blue)
+                    DetailBadge(title: tag, color: .blue)
                 }
 
                 if image.isInUse {
-                    badge("In Use", systemImage: "checkmark.circle.fill", color: .green)
+                    DetailBadge(title: "In Use", systemImage: "checkmark.circle.fill", color: .green)
                 }
 
                 Spacer()
@@ -141,22 +141,6 @@ struct ImageDetailPanel: View {
         .fixedSize()
     }
 
-    private func badge(_ title: String, systemImage: String? = nil, color: Color) -> some View {
-        Group {
-            if let systemImage {
-                Label(title, systemImage: systemImage)
-            } else {
-                Text(title)
-            }
-        }
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(color)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(color.opacity(0.15), in: Capsule())
-        .overlay(Capsule().strokeBorder(color.opacity(0.4), lineWidth: 1))
-        .fixedSize()
-    }
 }
 
 // MARK: - Overview

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The **volume and network details** panels now look like the image and container panels: In Use and Built-in badges in the header, and details in grouped sections. Click a value to copy it (name, subnet, gateway), show a volume's disk image in Finder, or jump to a container that uses it.
+
 ## [1.10.0] - 2026-12-09
 
 ### Added

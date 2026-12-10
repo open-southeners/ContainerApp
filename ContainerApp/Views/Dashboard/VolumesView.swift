@@ -131,15 +131,27 @@ struct VolumesView: View {
 
 // MARK: - Detail panel
 
-/// The selected volume: where it lives, its size and format, the containers that
-/// mount it (each a link to the container) and its labels.
+/// The selected volume, laid out like the image and container panels. Header: name
+/// and an In Use badge on the left, Show in Finder and Delete on the right. Body:
+/// grouped sections with the volume's details, the containers that mount it (each a
+/// link to the container) and its labels.
 struct VolumeDetailPanel: View {
     @Environment(ContainersViewModel.self) private var model
     let volume: VolumeSummary
     let onDelete: () -> Void
 
+    @State private var showsLabels = false
+
+    private static let dateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateStyle = .medium
+        f.timeStyle = .short
+        return f
+    }()
+
     var body: some View {
         VStack(spacing: 0) {
+            // MARK: Header
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(volume.name)
@@ -153,18 +165,17 @@ struct VolumeDetailPanel: View {
                 .truncationMode(.middle)
                 .layoutPriority(1)
 
+                if volume.isInUse {
+                    DetailBadge(title: "In Use", systemImage: "checkmark.circle.fill", color: .green)
+                }
+
                 Spacer()
 
-                HStack(spacing: 12) {
-                    DetailActionButton(title: "Show in Finder", systemImage: "folder") {
-                        NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: volume.source)])
-                    }
-                    DetailActionButton(title: "Delete", systemImage: "trash", role: .destructive, action: onDelete)
-                        .disabled(volume.isInUse)
-                        .help(volume.isInUse ? "Delete the containers that use this volume first" : "Delete")
+                // Full labels when they fit, icons only (with tooltips) when narrow.
+                ViewThatFits(in: .horizontal) {
+                    trailingControls(iconOnly: false)
+                    trailingControls(iconOnly: true)
                 }
-                .lineLimit(1)
-                .fixedSize()
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -172,70 +183,114 @@ struct VolumeDetailPanel: View {
 
             Divider()
 
-            ScrollView {
-                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 8) {
-                    field("Size", volume.sizeBytes.map(DiskSizeFormat.bytes) ?? "Unknown")
-                    field("Format", "\(volume.format) (\(volume.driver) driver)")
-                    field("Created", volume.createdAt?.formatted(date: .abbreviated, time: .shortened) ?? "Unknown")
-                    field("Disk image", volume.source, monospaced: true)
-                    GridRow {
-                        Text("Used by").foregroundStyle(.secondary)
-                        if volume.usedBy.isEmpty {
-                            Text("No container")
-                        } else {
-                            VStack(alignment: .leading, spacing: 4) {
-                                ForEach(volume.usedBy, id: \.self) { id in
-                                    usedByRow(id)
-                                }
-                            }
-                        }
-                    }
-                    if !volume.labels.isEmpty {
-                        GridRow {
-                            Text("Labels").foregroundStyle(.secondary)
-                            VStack(alignment: .leading, spacing: 2) {
-                                ForEach(volume.labels.sorted(by: { $0.key < $1.key }), id: \.key) { label in
-                                    Text(label.value.isEmpty ? label.key : "\(label.key)=\(label.value)")
-                                        .font(.system(.body, design: .monospaced))
-                                        .textSelection(.enabled)
-                                }
-                            }
-                        }
-                    }
+            // MARK: Overview
+            Form {
+                generalSection
+                usedBySection
+                if !volume.labels.isEmpty {
+                    labelsSection
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .formStyle(.grouped)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var sourceURL: URL { URL(filePath: volume.source) }
+
+    private func trailingControls(iconOnly: Bool) -> some View {
+        HStack(spacing: 12) {
+            DetailActionButton(title: "Show in Finder", systemImage: "folder", iconOnly: iconOnly) {
+                NSWorkspace.shared.activateFileViewerSelecting([sourceURL])
+            }
+            DetailActionButton(title: "Delete", systemImage: "trash", role: .destructive, iconOnly: iconOnly, action: onDelete)
+                .disabled(volume.isInUse)
+                .help(volume.isInUse ? "Delete the containers that use this volume first" : "Delete")
+        }
+        .lineLimit(1)
+        .fixedSize()
+    }
+
+    // MARK: Sections
+
+    private var generalSection: some View {
+        Section("General") {
+            LabeledContent("Name") {
+                ActionValueButton.copy(volume.name, monospaced: true, what: "the volume name")
+            }
+            row("Size", volume.sizeBytes.map(DiskSizeFormat.bytes) ?? "–")
+            row("Created", volume.createdAt.map(Self.dateFormatter.string(from:)) ?? "–")
+            row("Format", volume.format)
+            row("Driver", volume.driver)
+            LabeledContent("Disk Image") {
+                ActionValueButton.showInFinder(volume.source, url: sourceURL)
             }
         }
     }
 
-    private func field(_ title: String, _ value: String, monospaced: Bool = false) -> some View {
-        GridRow {
-            Text(title).foregroundStyle(.secondary)
-            Text(value)
-                .font(monospaced ? .system(.body, design: .monospaced) : .body)
-                .textSelection(.enabled)
-                .lineLimit(2)
-                .truncationMode(.middle)
+    private var usedBySection: some View {
+        Section("Used By") {
+            if volume.usedBy.isEmpty {
+                Text("No containers").foregroundStyle(.secondary)
+            }
+            ForEach(volume.usedBy, id: \.self) { id in
+                usedByRow(id)
+            }
         }
     }
 
+    private var labelsSection: some View {
+        Section {
+            DisclosureGroup("Labels (\(volume.labels.count))", isExpanded: $showsLabels) {
+                ForEach(volume.labels.sorted(by: { $0.key < $1.key }), id: \.key) { label in
+                    LabeledContent {
+                        Text(label.value)
+                            .font(.system(.body, design: .monospaced))
+                            .multilineTextAlignment(.trailing)
+                            .textSelection(.enabled)
+                    } label: {
+                        Text(label.key)
+                            .font(.system(.body, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Helpers
+
+    /// A container that mounts the volume, linking to it, with its state.
     @ViewBuilder
     private func usedByRow(_ id: String) -> some View {
         if let container = model.containers.first(where: { $0.id == id }) {
-            HStack(spacing: 6) {
-                Button(container.name) { model.showContainer(id: id) }
-                    .buttonStyle(.link)
+            LabeledContent {
+                ActionValueButton(text: container.name, systemImage: "arrow.right.circle", help: "Show this container") {
+                    model.showContainer(id: id)
+                }
+            } label: {
                 Label(container.state.displayName, systemImage: container.state.systemImage)
-                    .labelStyle(.titleAndIcon)
-                    .font(.caption)
                     .foregroundStyle(container.state.color)
             }
         } else {
             // A container the app hides (a machine or cluster node).
-            Text(id).foregroundStyle(.secondary)
+            LabeledContent("Hidden container") {
+                Text(id)
+                    .font(.system(.body, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
         }
     }
+
+    private func row(_ label: String, _ value: String) -> some View {
+        LabeledContent(label) {
+            Text(value)
+                .multilineTextAlignment(.trailing)
+                .textSelection(.enabled)
+        }
+    }
+
 }
 
 // MARK: - New volume sheet

@@ -138,15 +138,28 @@ struct NetworksView: View {
 
 // MARK: - Detail panel
 
-/// The selected network: its mode, addresses and the containers attached to it,
-/// each a link to the container with its address while it runs.
+/// The selected network, laid out like the image, container and volume panels.
+/// Header: name with Built-in and In Use badges on the left, Delete on the right.
+/// Body: grouped sections with the network's mode and addresses, the containers
+/// attached to it (each a link to the container, with its address while it runs)
+/// and its labels.
 struct NetworkDetailPanel: View {
     @Environment(ContainersViewModel.self) private var model
     let network: NetworkSummary
     let onDelete: () -> Void
 
+    @State private var showsLabels = false
+
+    private static let dateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateStyle = .medium
+        f.timeStyle = .short
+        return f
+    }()
+
     var body: some View {
         VStack(spacing: 0) {
+            // MARK: Header
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(network.name)
@@ -157,14 +170,22 @@ struct NetworkDetailPanel: View {
                         .foregroundStyle(.secondary)
                 }
                 .lineLimit(1)
+                .truncationMode(.middle)
                 .layoutPriority(1)
+
+                if network.isBuiltin {
+                    DetailBadge(title: "Built-in", color: .blue)
+                }
+                if network.isInUse {
+                    DetailBadge(title: "In Use", systemImage: "checkmark.circle.fill", color: .green)
+                }
 
                 Spacer()
 
-                DetailActionButton(title: "Delete", systemImage: "trash", role: .destructive, action: onDelete)
-                    .disabled(network.isBuiltin || network.isInUse)
-                    .help(deleteHelp)
-                    .fixedSize()
+                ViewThatFits(in: .horizontal) {
+                    deleteButton(iconOnly: false)
+                    deleteButton(iconOnly: true)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -172,52 +193,33 @@ struct NetworkDetailPanel: View {
 
             Divider()
 
-            ScrollView {
-                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 8) {
-                    field("Mode", modeDescription)
-                    field("Subnet", network.ipv4Subnet, monospaced: true)
-                    field("Gateway", network.ipv4Gateway, monospaced: true)
-                    if let ipv6 = network.ipv6Subnet {
-                        field("IPv6 subnet", ipv6, monospaced: true)
-                    }
-                    field("Created", network.createdAt?.formatted(date: .abbreviated, time: .shortened) ?? "Unknown")
-                    GridRow {
-                        Text("Containers").foregroundStyle(.secondary)
-                        if network.members.isEmpty {
-                            Text("None attached")
-                        } else {
-                            VStack(alignment: .leading, spacing: 4) {
-                                ForEach(network.members, id: \.containerID) { member in
-                                    memberRow(member)
-                                }
-                            }
-                        }
-                    }
-                    let labels = network.labels.filter { $0.key != "com.apple.container.resource.role" }
-                    if !labels.isEmpty {
-                        GridRow {
-                            Text("Labels").foregroundStyle(.secondary)
-                            VStack(alignment: .leading, spacing: 2) {
-                                ForEach(labels.sorted(by: { $0.key < $1.key }), id: \.key) { label in
-                                    Text(label.value.isEmpty ? label.key : "\(label.key)=\(label.value)")
-                                        .font(.system(.body, design: .monospaced))
-                                        .textSelection(.enabled)
-                                }
-                            }
-                        }
-                    }
+            // MARK: Overview
+            Form {
+                generalSection
+                addressesSection
+                containersSection
+                if !labels.isEmpty {
+                    labelsSection
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .formStyle(.grouped)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
-    private var modeDescription: String {
-        switch network.mode {
-        case .nat: "NAT: containers reach the internet through this Mac"
-        case .hostOnly: "Host only: containers reach each other and this Mac only"
-        }
+    /// Labels, without the runtime's own role label (shown as the Built-in badge).
+    private var labels: [(key: String, value: String)] {
+        network.labels
+            .filter { $0.key != "com.apple.container.resource.role" }
+            .sorted { $0.key < $1.key }
+    }
+
+    private func deleteButton(iconOnly: Bool) -> some View {
+        DetailActionButton(title: "Delete", systemImage: "trash", role: .destructive, iconOnly: iconOnly, action: onDelete)
+            .disabled(network.isBuiltin || network.isInUse)
+            .help(deleteHelp)
+            .lineLimit(1)
+            .fixedSize()
     }
 
     private var deleteHelp: String {
@@ -226,36 +228,117 @@ struct NetworkDetailPanel: View {
         return "Delete"
     }
 
-    private func field(_ title: String, _ value: String, monospaced: Bool = false) -> some View {
-        GridRow {
-            Text(title).foregroundStyle(.secondary)
-            Text(value)
-                .font(monospaced ? .system(.body, design: .monospaced) : .body)
-                .textSelection(.enabled)
+    // MARK: Sections
+
+    private var generalSection: some View {
+        Section("General") {
+            LabeledContent("Name") {
+                ActionValueButton.copy(network.name, monospaced: true, what: "the network name")
+            }
+            LabeledContent("Mode") {
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(network.mode.displayName)
+                    Text(modeDescription)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+            row("Created", network.createdAt.map(Self.dateFormatter.string(from:)) ?? "–")
         }
     }
 
+    private var addressesSection: some View {
+        Section("Addresses") {
+            LabeledContent("Subnet") {
+                ActionValueButton.copy(network.ipv4Subnet, monospaced: true, what: "the subnet")
+            }
+            LabeledContent("Gateway") {
+                ActionValueButton.copy(network.ipv4Gateway, monospaced: true, what: "the gateway address")
+            }
+            if let ipv6 = network.ipv6Subnet {
+                LabeledContent("IPv6 Subnet") {
+                    ActionValueButton.copy(ipv6, monospaced: true, what: "the IPv6 subnet")
+                }
+            }
+        }
+    }
+
+    private var containersSection: some View {
+        Section("Containers") {
+            if network.members.isEmpty {
+                Text("None attached").foregroundStyle(.secondary)
+            }
+            ForEach(network.members, id: \.containerID) { member in
+                memberRow(member)
+            }
+        }
+    }
+
+    private var labelsSection: some View {
+        Section {
+            DisclosureGroup("Labels (\(labels.count))", isExpanded: $showsLabels) {
+                ForEach(labels, id: \.key) { label in
+                    LabeledContent {
+                        Text(label.value)
+                            .font(.system(.body, design: .monospaced))
+                            .multilineTextAlignment(.trailing)
+                            .textSelection(.enabled)
+                    } label: {
+                        Text(label.key)
+                            .font(.system(.body, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Helpers
+
+    private var modeDescription: String {
+        switch network.mode {
+        case .nat: "Containers reach the internet through this Mac"
+        case .hostOnly: "Containers reach each other and this Mac only"
+        }
+    }
+
+    /// An attached container, linking to it, with its state and address.
     @ViewBuilder
     private func memberRow(_ member: NetworkSummary.Member) -> some View {
         if let container = model.containers.first(where: { $0.id == member.containerID }) {
-            HStack(spacing: 6) {
-                Button(container.name) { model.showContainer(id: container.id) }
-                    .buttonStyle(.link)
-                if let address = member.ipv4Address {
-                    Text(address)
-                        .font(.system(.body, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                } else {
-                    Label(container.state.displayName, systemImage: container.state.systemImage)
-                        .labelStyle(.titleAndIcon)
-                        .font(.caption)
-                        .foregroundStyle(container.state.color)
+            LabeledContent {
+                VStack(alignment: .trailing, spacing: 2) {
+                    ActionValueButton(text: container.name, systemImage: "arrow.right.circle", help: "Show this container") {
+                        model.showContainer(id: container.id)
+                    }
+                    if let address = member.ipv4Address {
+                        Text(address)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
                 }
+            } label: {
+                Label(container.state.displayName, systemImage: container.state.systemImage)
+                    .foregroundStyle(container.state.color)
             }
         } else {
             // A container the app hides (a machine or cluster node).
-            Text(member.containerID).foregroundStyle(.secondary)
+            LabeledContent("Hidden container") {
+                Text(member.containerID)
+                    .font(.system(.body, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+        }
+    }
+
+    private func row(_ label: String, _ value: String) -> some View {
+        LabeledContent(label) {
+            Text(value)
+                .multilineTextAlignment(.trailing)
+                .textSelection(.enabled)
         }
     }
 }

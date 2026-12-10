@@ -58,3 +58,28 @@ struct DetailButtonLabel: View {
         }
     }
 }
+
+/// A coloured capsule beside a detail panel's title: a container's state, an
+/// image's tag, In Use, Built-in.
+struct DetailBadge: View {
+    let title: String
+    var systemImage: String?
+    let color: Color
+
+    var body: some View {
+        Group {
+            if let systemImage {
+                Label(title, systemImage: systemImage)
+            } else {
+                Text(title)
+            }
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(color)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(color.opacity(0.15), in: Capsule())
+        .overlay(Capsule().strokeBorder(color.opacity(0.4), lineWidth: 1))
+        .fixedSize()
+    }
+}
