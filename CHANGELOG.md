@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The **volume and network details** panels now look like the image and container panels: In Use and Built-in badges in the header, and details in grouped sections. Click a value to copy it (name, subnet, gateway), show a volume's disk image in Finder, or jump to a container that uses it.
 
+### Fixed
+
+- **Widgets no longer go blank after an update.** The previous version's widget process kept running after Container updated, and macOS threw away everything it drew, leaving grey placeholders (and the large widget stuck on the old layout) until the Mac restarted. Container now ends that leftover process when it starts, so the widgets come back on their own. If yours are blank now, updating to this version and opening Container fixes them.
+
 ## [1.10.0] - 2026-12-09
 
 ### Added

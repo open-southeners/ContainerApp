@@ -211,3 +211,27 @@ struct LiveDiskUsageTests {
         #expect(model.diskUsageTask == first)
     }
 }
+
+@Suite("Stale widget extension")
+struct StaleWidgetExtensionTests {
+    private let launch = Date(timeIntervalSince1970: 1_000_000)
+    private let appPath = "/Applications/Container.app/Contents/PlugIns/ContainerWidgets.appex/Contents/MacOS/ContainerWidgets"
+    private let sparklePath = "/Users/me/Library/Caches/com.opensoutheners.ContainerApp/org.sparkle-project.Sparkle/Installation/x/y/Container.app/Contents/PlugIns/ContainerWidgets.appex/Contents/MacOS/ContainerWidgets"
+
+    @Test func endsOnlyThisUsersExtensionsStartedBeforeLaunch() {
+        let processes: [StaleWidgetExtension.Process] = [
+            // Left over from the previous version, now in Sparkle's cache.
+            .init(pid: 10, uid: 501, path: sparklePath, startTime: 900_000),
+            // Started from the current app before it launched.
+            .init(pid: 11, uid: 501, path: appPath, startTime: 999_999),
+            // Started for this launch.
+            .init(pid: 12, uid: 501, path: appPath, startTime: 1_000_001),
+            // Another user's.
+            .init(pid: 13, uid: 502, path: appPath, startTime: 900_000),
+            // Something else.
+            .init(pid: 14, uid: 501, path: "/Applications/Container.app/Contents/MacOS/Container", startTime: 900_000),
+            .init(pid: 15, uid: 501, path: "/usr/bin/ContainerWidgets", startTime: 900_000),
+        ]
+        #expect(StaleWidgetExtension.stale(processes, uid: 501, launchDate: launch) == [10, 11])
+    }
+}

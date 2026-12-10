@@ -29,6 +29,8 @@ final class WidgetBridge {
         self.handler = handler
         guard !isObserving, WidgetShared.groupIdentifier != nil else { return }
         isObserving = true
+        // Before the first publish, whose reload then starts the current extension.
+        StaleWidgetExtension.terminate()
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(),
             Unmanaged.passUnretained(self).toOpaque(),
