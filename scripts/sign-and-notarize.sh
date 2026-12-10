@@ -11,7 +11,9 @@
 #   APPLE_TEAM_ID     Team of the identity; read from the identity's name when unset.
 #                     It prefixes the App Group the app shares with its widgets.
 #   Notarization credentials, one of:
-#     APPLE_ID + APPLE_PASSWORD + APPLE_TEAM_ID   Apple ID with an app-specific password (CI)
+#     APPLE_NOTARY_KEY_BASE64 + APPLE_NOTARY_KEY_ID + APPLE_NOTARY_ISSUER_ID
+#                       an App Store Connect API key: the base64 of its .p8 file,
+#                       its key ID and its issuer ID (CI)
 #     NOTARY_PROFILE                              a `notarytool store-credentials` profile
 #   SKIP_NOTARIZE=1   Only sign (for checking the signature locally).
 set -euo pipefail
@@ -86,12 +88,13 @@ if [[ "${SKIP_NOTARIZE:-}" == "1" ]]; then
   exit 0
 fi
 
-if [[ -n "${APPLE_ID:-}" ]]; then
-  credentials=(--apple-id "${APPLE_ID}" --password "${APPLE_PASSWORD:?}" --team-id "${APPLE_TEAM_ID:?}")
+if [[ -n "${APPLE_NOTARY_KEY_BASE64:-}" ]]; then
+  (umask 077 && printf '%s' "${APPLE_NOTARY_KEY_BASE64}" | base64 --decode > "${WORK}/AuthKey.p8")
+  credentials=(--key "${WORK}/AuthKey.p8" --key-id "${APPLE_NOTARY_KEY_ID:?}" --issuer "${APPLE_NOTARY_ISSUER_ID:?}")
 elif [[ -n "${NOTARY_PROFILE:-}" ]]; then
   credentials=(--keychain-profile "${NOTARY_PROFILE}")
 else
-  echo "error: set APPLE_ID/APPLE_PASSWORD/APPLE_TEAM_ID or NOTARY_PROFILE to notarize" >&2
+  echo "error: set APPLE_NOTARY_KEY_BASE64/APPLE_NOTARY_KEY_ID/APPLE_NOTARY_ISSUER_ID or NOTARY_PROFILE to notarize" >&2
   exit 1
 fi
 
