@@ -314,6 +314,23 @@ struct ContainerAPIRuntimeIntegrationTests {
 
     // MARK: - Test: System status
 
+    /// Reads the Keychain and asks a real registry, but never saves or deletes a login:
+    /// the developer's own logins must stay as they are.
+    @Test("Registry logins list, and a wrong password is refused without saving", .timeLimit(.minutes(1)))
+    func registryLogins() async throws {
+        let before = try await runtime.listRegistryLogins()
+        let host = "ghcr.io"
+        guard !before.contains(where: { $0.host == host }) else { return }
+
+        let error = await #expect(throws: ContainerRuntimeError.self) {
+            try await runtime.signInToRegistry(
+                host: host, username: "container-app-test-\(UUID().uuidString.prefix(8))", password: "not-a-token")
+        }
+        #expect(error?.localizedDescription.contains("turned down") == true, "\(String(describing: error?.localizedDescription))")
+        let after = try await runtime.listRegistryLogins()
+        #expect(after.map(\.host) == before.map(\.host))
+    }
+
     @Test("systemStatus reports running while the apiserver is up", .timeLimit(.minutes(1)))
     func systemStatusRunning() async throws {
         #expect(try await runtime.systemStatus() == .running)

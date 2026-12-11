@@ -79,11 +79,12 @@ A compose file, or the folder that holds one (`compose.yaml`, `compose.yml`, `do
 A plain `Dockerfile` has no file type macOS knows, so Container is offered for any file in **Open With** and the right-click menu (never as the default app) and turns away anything that isn't a Dockerfile.
 
 ### Settings (⌘,)
-- **General**: custom CLI paths, Docker aliases and About; **System**: `config.toml`; **Storage**: disk usage and pruning; **DNS**: local domains
+- **General**: custom CLI paths, Docker aliases and About; **System**: `config.toml`; **Storage**: disk usage and pruning; **DNS**: local domains; **Registries**: registry logins
 - Container system defaults from `config.toml`: CPUs and memory for containers, the builder and `container machine`, Rosetta, DNS and network; saved changes offer a restart so they apply
 - Optional `docker` / `docker compose` shell functions that forward to the container CLIs
 - **Container Tools**: the installed `container` and `container-compose` versions, and the setup window that installs or updates them
 - Custom paths for the `container` and `container-compose` binaries
+- **Registry logins**: sign in to Docker Hub, GitHub and other registries for private images, in the same Keychain items `container registry login` uses
 - **Disk usage** of images, containers and volumes, with how much pruning would free
 - **Local DNS domains**: add or delete them (asks for an administrator password) and choose the default
 - **Prune Everything**: stopped containers, unused volumes and networks, and dangling images in one sheet, with the space each frees

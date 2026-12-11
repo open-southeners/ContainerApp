@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Registry sign-in**, like `container registry login|logout|list`: Settings → **Registries** lists the registries this Mac is signed in to and signs in to new ones, with one-click hosts for Docker Hub, GitHub, GitLab and Quay. Container checks the username and password or access token with the registry before saving it, says plainly when the registry turns it down (with which token GitHub, GitLab or Docker Hub expects), and lets you update or sign out of a login. Logins are the same Keychain items the `container` command uses, so pulls, pushes and runs of private images work with logins made in either place. The first time the container system uses a login, macOS may ask to let `container-core-images` use it: choose **Always Allow**. A login made with the `container` command can only be changed or removed by it, and Container says which command to run.
+- When pulling, pushing or running an image fails because the registry wants a login, the error now says to sign in under Settings → Registries.
+
 ### Changed
 
 - The **volume and network details** panels now look like the image and container panels: In Use and Built-in badges in the header, and details in grouped sections. Click a value to copy it (name, subnet, gateway), show a volume's disk image in Finder, or jump to a container that uses it.

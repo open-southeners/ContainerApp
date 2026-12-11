@@ -77,7 +77,7 @@ final class ContainerAPIRuntime: ContainerRuntime {
             if let id { return .notFound(id: id) }
             return .requestFailed(message: message)
         case .failed(let message):
-            return .requestFailed(message: message)
+            return .requestFailed(message: RegistryLoginErrors.withSignInHint(message))
         }
     }
 

@@ -232,6 +232,18 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   lines first, then only what was added after the returned offset (a shorter file starts over,
   `restarted`); a line still being written comes back as `partialLine` and is re-read next time.
   The Logs tab polls every second while visible; the view model keeps at most 5,000 lines.
+- **Registry logins** (Settings → Registries, `ContainerAPIRuntime+Registries.swift`) — mirror
+  `container registry list|login|logout` with the library's `KeychainHelper` (security domain
+  `Constants.keychainID`, `com.apple.container.registry`), so the app and the CLI share logins;
+  the container system's image service (`container-core-images`) reads them for pulls and
+  pushes, and macOS asks once before it may read one another program saved. Sign-in pings
+  `/v2/` over HTTPS with `RegistryClient` (as the CLI does; 1.7.1 has no automatic scheme)
+  and saves only when that works. `RegistryHost.normalized` turns typed input into the CLI's
+  host (`docker.io` → `registry-1.docker.io`). A login the CLI saved can't be changed or
+  deleted by the app (`errSecInvalidOwnerEdit`); the message names the `container registry
+  logout` command. `RegistryLoginErrors.withSignInHint` adds "sign in under Settings →
+  Registries" to image errors that say the registry wants a login. Tests must never save or
+  delete a real login: the integration test only lists and tries a wrong password.
 - **Disk usage and DNS** (Settings → Storage / DNS) — `diskUsage()` maps `ClientDiskUsage.get()`
   (`container system df`). DNS domains are listed by reading `/etc/resolver/containerization.*`
   (no privileges needed); create/delete run `container system dns create|delete` as an

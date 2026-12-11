@@ -3,10 +3,11 @@ import AppKit
 
 /// The Settings window (Container → Settings…, ⌘,), in tabs: General (CLI paths,
 /// Docker aliases, About), System (the container system's `config.toml`), Storage
-/// (disk usage and Prune Everything) and DNS (local DNS domains).
+/// (disk usage and Prune Everything), DNS (local DNS domains) and Registries (registry
+/// logins).
 struct SettingsView: View {
     enum Tab: Hashable {
-        case general, system, storage, dns
+        case general, system, storage, dns, registries
     }
 
     @State private var selection: Tab = .general
@@ -24,6 +25,9 @@ struct SettingsView: View {
             }
             SwiftUI.Tab("DNS", systemImage: "network", value: .dns) {
                 DNSSettingsTab()
+            }
+            SwiftUI.Tab("Registries", systemImage: "person.badge.key", value: .registries) {
+                RegistriesSettingsTab()
             }
         }
         .frame(minWidth: 560, idealWidth: 620, minHeight: 440, idealHeight: 620)

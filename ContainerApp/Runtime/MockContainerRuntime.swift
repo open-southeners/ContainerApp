@@ -8,6 +8,14 @@ actor MockStore {
     var volumes: [VolumeSummary] = MockContainerRuntime.seedVolumes
     var networks: [NetworkSummary] = MockContainerRuntime.seedNetworks
     var dnsDomains: [String] = ["dev.local", "test"]
+    var registryLogins: [RegistryLogin] = [
+        RegistryLogin(
+            host: "ghcr.io", username: "demo-user",
+            created: Date(timeIntervalSince1970: 1_790_000_000), modified: Date(timeIntervalSince1970: 1_790_000_000)),
+        RegistryLogin(
+            host: RegistryHost.dockerHub, username: "demo",
+            created: Date(timeIntervalSince1970: 1_785_000_000), modified: Date(timeIntervalSince1970: 1_785_000_000)),
+    ]
     var settings: ContainerSystemSettings = .mock
     var builder: BuilderStatus? = MockContainerRuntime.seedBuilder
 
@@ -147,6 +155,22 @@ actor MockStore {
             throw ContainerRuntimeError.requestFailed(message: "network \(name) has containers attached")
         }
         networks.removeAll { $0.name == name }
+    }
+
+    /// Signs in unless the password is `wrong`; replaces an existing login for `host`.
+    func signIn(host: String, username: String, password: String) throws {
+        guard password != "wrong" else {
+            throw ContainerRuntimeError.requestFailed(message: RegistryLoginErrors.wrongCredentials(host: host))
+        }
+        let now = Date()
+        let created = registryLogins.first { $0.host == host }?.created ?? now
+        registryLogins.removeAll { $0.host == host }
+        registryLogins.append(RegistryLogin(host: host, username: username, created: created, modified: now))
+        registryLogins.sort { $0.host < $1.host }
+    }
+
+    func signOut(host: String) {
+        registryLogins.removeAll { $0.host == host }
     }
 
     func createVolume(name: String) throws {
@@ -1090,6 +1114,20 @@ final class MockContainerRuntime: ContainerRuntime {
     func deleteNetwork(name: String) async throws {
         try await Task.sleep(for: .milliseconds(200))
         try await store.deleteNetwork(name: name)
+    }
+
+    func listRegistryLogins() async throws -> [RegistryLogin] {
+        await store.registryLogins.sorted { $0.host < $1.host }
+    }
+
+    func signInToRegistry(host: String, username: String, password: String) async throws {
+        try await Task.sleep(for: .milliseconds(400))
+        try await store.signIn(host: host, username: username, password: password)
+    }
+
+    func signOutOfRegistry(host: String) async throws {
+        try await Task.sleep(for: .milliseconds(100))
+        await store.signOut(host: host)
     }
 
     /// Demo networks: the built-in one, one shared by running containers and the

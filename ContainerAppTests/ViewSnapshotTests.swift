@@ -198,6 +198,13 @@ struct ViewSnapshotTests {
         try await snapshot(DNSSettingsTab(), model: model, size: CGSize(width: 620, height: 620), named: "settings-dns")
     }
 
+    @Test("Settings → Registries")
+    func registriesSettings() async throws {
+        let model = try await makeModel(section: .all)
+        await model.loadRegistryLogins()
+        try await snapshot(RegistriesSettingsTab(), model: model, size: CGSize(width: 620, height: 420), named: "settings-registries")
+    }
+
     // MARK: Harness
 
     /// Detail panels show dates in full, and the demo data's dates follow the clock,

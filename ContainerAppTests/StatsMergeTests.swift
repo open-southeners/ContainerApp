@@ -312,6 +312,9 @@ final class TrackedMockRuntime: ContainerRuntime, @unchecked Sendable {
     func listNetworks() async throws -> [NetworkSummary] { [] }
     func createNetwork(name: String, mode: NetworkSummary.Mode, ipv4Subnet: String?) async throws {}
     func deleteNetwork(name: String) async throws {}
+    func listRegistryLogins() async throws -> [RegistryLogin] { [] }
+    func signInToRegistry(host: String, username: String, password: String) async throws {}
+    func signOutOfRegistry(host: String) async throws {}
     func diskUsage() async throws -> DiskUsageSummary { throw ContainerRuntimeError.systemNotRunning }
     func listDNSDomains() async throws -> [String] { [] }
     func createDNSDomain(_ domain: String) async throws {}

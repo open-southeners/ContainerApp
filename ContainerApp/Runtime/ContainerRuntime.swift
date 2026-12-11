@@ -110,4 +110,17 @@ protocol ContainerRuntime: Sendable {
     func createNetwork(name: String, mode: NetworkSummary.Mode, ipv4Subnet: String?) async throws
     /// `container network delete <name>`; fails for the built-in network or one in use.
     func deleteNetwork(name: String) async throws
+
+    // MARK: Registries
+
+    /// `container registry list`: the registries this Mac is signed in to, from the
+    /// Keychain. Works while the container system is stopped.
+    func listRegistryLogins() async throws -> [RegistryLogin]
+    /// `container registry login --username <user> --password-stdin <host>`: checks the
+    /// credentials with the registry over HTTPS, then saves them to the Keychain, where
+    /// the container system reads them for pulls and pushes. `host` is already
+    /// normalized (`RegistryHost.normalized`).
+    func signInToRegistry(host: String, username: String, password: String) async throws
+    /// `container registry logout <host>`: deletes the saved login.
+    func signOutOfRegistry(host: String) async throws
 }

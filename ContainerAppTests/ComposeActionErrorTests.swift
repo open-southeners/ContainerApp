@@ -314,6 +314,18 @@ private final class FailingStopMockRuntime: ContainerRuntime {
         try await inner.deleteNetwork(name: name)
     }
 
+    func listRegistryLogins() async throws -> [RegistryLogin] {
+        try await inner.listRegistryLogins()
+    }
+
+    func signInToRegistry(host: String, username: String, password: String) async throws {
+        try await inner.signInToRegistry(host: host, username: username, password: password)
+    }
+
+    func signOutOfRegistry(host: String) async throws {
+        try await inner.signOutOfRegistry(host: host)
+    }
+
     func diskUsage() async throws -> DiskUsageSummary {
         try await inner.diskUsage()
     }

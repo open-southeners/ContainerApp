@@ -223,6 +223,10 @@ final class ContainersViewModel {
     /// True while a DNS domain is being created or deleted (macOS may be asking for
     /// the administrator password).
     var isChangingDNS = false
+    /// The registries this Mac is signed in to (`container registry list`).
+    var registryLogins: [RegistryLogin] = []
+    /// Why the registry logins couldn't be listed, or the last sign-out failed.
+    var registryError: String?
 
     // MARK: Volume state
 
@@ -1253,6 +1257,58 @@ final class ContainersViewModel {
             dnsError = error.localizedDescription
         }
         await loadDNSDomains()
+    }
+
+    // MARK: Registry logins
+
+    func loadRegistryLogins() async {
+        do {
+            registryLogins = try await runtime.listRegistryLogins()
+            registryError = nil
+        } catch is CancellationError {
+            return
+        } catch {
+            registryError = error.localizedDescription
+        }
+    }
+
+    /// Checks `username` and `password` with the registry and saves them, like
+    /// `container registry login`. `host` may be typed loosely (`https://ghcr.io/`,
+    /// `docker.io`); it's normalized first.
+    ///
+    /// - Returns: Why signing in failed, or nil when it worked.
+    func signInToRegistry(host: String, username: String, password: String) async -> String? {
+        guard let host = RegistryHost.normalized(host) else {
+            return "“\(host.trimmingCharacters(in: .whitespaces))” isn't a registry host name, e.g. ghcr.io or localhost:5000."
+        }
+        let username = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !username.isEmpty, !password.isEmpty else {
+            return "Enter a username and a password or access token."
+        }
+        do {
+            try await runtime.signInToRegistry(host: host, username: username, password: password)
+        } catch is CancellationError {
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+        await loadRegistryLogins()
+        return nil
+    }
+
+    /// Deletes the saved login for `host`, like `container registry logout`.
+    func signOutOfRegistry(host: String) async {
+        var failure: String?
+        do {
+            try await runtime.signOutOfRegistry(host: host)
+        } catch is CancellationError {
+            return
+        } catch {
+            failure = error.localizedDescription
+        }
+        await loadRegistryLogins()
+        // After the reload, which clears the error when the list reads fine.
+        if let failure { registryError = failure }
     }
 
     /// Saves `edit` to `config.toml`, then reloads the settings so they show the new
