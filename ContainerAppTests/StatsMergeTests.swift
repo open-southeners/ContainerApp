@@ -315,6 +315,14 @@ final class TrackedMockRuntime: ContainerRuntime, @unchecked Sendable {
     func listRegistryLogins() async throws -> [RegistryLogin] { [] }
     func signInToRegistry(host: String, username: String, password: String) async throws {}
     func signOutOfRegistry(host: String) async throws {}
+    func checkImageUpdate(reference: String, allowKeychainPrompt: Bool) async throws -> ImageUpdateCheck {
+        throw ContainerRuntimeError.systemNotRunning
+    }
+    func recreateContainer(
+        id: String, pullFirst: Bool,
+        phase: @escaping @Sendable (ContainerRecreation.Phase) -> Void,
+        progress: @escaping ImageProgressHandler
+    ) async throws {}
     func diskUsage() async throws -> DiskUsageSummary { throw ContainerRuntimeError.systemNotRunning }
     func listDNSDomains() async throws -> [String] { [] }
     func createDNSDomain(_ domain: String) async throws {}

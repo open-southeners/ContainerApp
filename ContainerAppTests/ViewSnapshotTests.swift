@@ -31,6 +31,14 @@ struct ViewSnapshotTests {
         try await snapshot(ContainerContentView(), model: model, named: "containers")
     }
 
+    @Test("Recreate sheet for a container whose image was pulled again")
+    func recreateSheet() async throws {
+        let model = try await makeModel(section: .all)
+        let web = try #require(model.containers.first { $0.name == "web" })
+        let sheet = RecreateContainerSheet(container: web, freshness: model.freshness(of: web), canPull: true)
+        try await snapshot(sheet, model: model, size: CGSize(width: 460, height: 260), named: "recreate-sheet")
+    }
+
     @Test("Containers page with nothing selected")
     func containersPageEmptySelection() async throws {
         let model = try await makeModel(section: .stopped)
@@ -40,6 +48,7 @@ struct ViewSnapshotTests {
     @Test("Images page with the selected image's details")
     func imagesPage() async throws {
         let model = try await makeModel(section: .images)
+        await model.checkImageUpdates()
         let index = try #require(model.images.firstIndex { $0.isInUse })
         model.images[index].createdAt = nil
         model.selectedImageID = model.images[index].id

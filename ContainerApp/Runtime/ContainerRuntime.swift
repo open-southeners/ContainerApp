@@ -123,4 +123,20 @@ protocol ContainerRuntime: Sendable {
     func signInToRegistry(host: String, username: String, password: String) async throws
     /// `container registry logout <host>`: deletes the saved login.
     func signOutOfRegistry(host: String) async throws
+
+    // MARK: Image updates
+
+    /// Asks the image's registry whether its tag now names a different image. With
+    /// `allowKeychainPrompt` false, a registry login macOS would ask about first is
+    /// left out rather than prompting. Registry failures come back as an
+    /// `.unavailable` outcome; a missing local image throws.
+    func checkImageUpdate(reference: String, allowKeychainPrompt: Bool) async throws -> ImageUpdateCheck
+    /// Replaces the container with one made from its own settings and the newest
+    /// image for its reference (pulled first when `pullFirst`), keeping its name and
+    /// starting it again if it was running. `phase` reports each step, `progress` the pull.
+    func recreateContainer(
+        id: String, pullFirst: Bool,
+        phase: @escaping @Sendable (ContainerRecreation.Phase) -> Void,
+        progress: @escaping ImageProgressHandler
+    ) async throws
 }

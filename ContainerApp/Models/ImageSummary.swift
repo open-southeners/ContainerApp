@@ -40,6 +40,14 @@ struct ImageSummary: Identifiable, Hashable, Sendable {
     /// `true` when the view model has cross-referenced this image against the
     /// active container list. Never decoded from the CLI; set by the view model.
     var isInUse: Bool = false
+
+    /// The image's full digest (`sha256:…`): what a container records when it's
+    /// created from it.
+    var digest: String = ""
+
+    /// Built here or loaded from an archive, so no registry knows it: it carries the
+    /// `com.apple.containerization.image.name` annotation those get.
+    var isBuiltLocally = false
 }
 
 extension ImageSummary {

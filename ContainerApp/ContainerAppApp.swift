@@ -56,6 +56,7 @@ struct ContainerAppApp: App {
                 Task { await model?.start(id: id) }
             }
             model.stopNotifier = notifier
+            model.checksImageUpdatesInBackground = true
             model.startLivePolling()
             // Missing tools open the setup window; updates are offered once per app version.
             if !demo {

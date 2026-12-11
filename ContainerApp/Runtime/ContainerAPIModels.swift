@@ -62,7 +62,8 @@ extension ManagedContainer {
             cpus: configuration.resources.cpus,
             cpuText: nil,       // Filled from stats by the view model later
             memoryText: nil,    // Filled from stats by the view model later
-            imageReference: rawReference.isEmpty ? nil : rawReference
+            imageReference: rawReference.isEmpty ? nil : rawReference,
+            imageDigest: configuration.image.digest.isEmpty ? nil : configuration.image.digest
         )
     }
 }
@@ -301,7 +302,9 @@ extension ImageResource {
             createdAt: createdAt,
             // Real on-disk weight: index descriptor + config + layers, per variant.
             sizeBytes: variants.reduce(0) { $0 + $1.size },
-            architectures: variants.map { $0.platform.architecture }
+            architectures: variants.map { $0.platform.architecture },
+            digest: configuration.descriptor.digest,
+            isBuiltLocally: configuration.descriptor.annotations?[AnnotationKeys.containerizationImageName] != nil
         )
     }
 }

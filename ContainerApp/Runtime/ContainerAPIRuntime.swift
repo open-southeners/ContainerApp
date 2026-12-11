@@ -37,7 +37,7 @@ final class ContainerAPIRuntime: ContainerRuntime {
     /// apiserver with launchd, and every later call would read as "not running". The
     /// connection closes when the client is released, as `ClientHealthCheck` and the
     /// CLI (one process per command) do.
-    private var client: ContainerClient { ContainerClient() }
+    var client: ContainerClient { ContainerClient() }
     private let systemCLI: ContainerSystemCLI
 
     // MARK: Init
@@ -51,7 +51,7 @@ final class ContainerAPIRuntime: ContainerRuntime {
     /// Runs `body`, translating library errors into `ContainerRuntimeError`.
     /// Pass the `id` when the request targets a specific container or image so a
     /// "not found" can be reported as `.notFound(id:)`.
-    private func request<T>(id: String? = nil, _ body: () async throws -> T) async throws -> T {
+    func request<T>(id: String? = nil, _ body: () async throws -> T) async throws -> T {
         do {
             return try await body()
         } catch let error as ContainerRuntimeError {
@@ -136,7 +136,7 @@ final class ContainerAPIRuntime: ContainerRuntime {
     /// The installed system's configuration (`config.toml` in the app root, then the
     /// install root), as the CLI loads it.  Used to normalize image references and
     /// to recognize the runtime's own images.
-    private func systemConfig() async throws -> ContainerSystemConfig {
+    func systemConfig() async throws -> ContainerSystemConfig {
         let health = try await ClientHealthCheck.ping(timeout: .seconds(10))
         let appRoot = FilePath(health.appRoot.path(percentEncoded: false))
         let installRoot = FilePath(health.installRoot.path(percentEncoded: false))
@@ -1082,7 +1082,7 @@ final class ContainerAPIRuntime: ContainerRuntime {
 // MARK: - Image transfer progress
 
 /// Turns the library's progress events into `ImageTransferProgress` for the UI.
-private actor ProgressTracker {
+actor ProgressTracker {
     private var progress = ImageTransferProgress()
     private let report: ImageProgressHandler
 

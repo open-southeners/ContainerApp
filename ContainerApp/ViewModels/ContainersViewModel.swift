@@ -223,6 +223,25 @@ final class ContainersViewModel {
     /// True while a DNS domain is being created or deleted (macOS may be asking for
     /// the administrator password).
     var isChangingDNS = false
+    // MARK: Image updates
+
+    /// The registry's last answer per image reference. An answer only applies to the
+    /// image it was made against (`ImageUpdates.outcome(for:in:)`).
+    var imageUpdateChecks: [String: ImageUpdateCheck] = [:]
+    /// True while images are being checked with their registries.
+    var isCheckingImageUpdates = false
+    /// When images were last checked, in the background or on request.
+    var lastImageUpdateCheck: Date?
+    /// Set at launch (not while hosting tests): `refresh` then checks images with
+    /// their registries every `ImageUpdates.checkInterval`, unless turned off in Settings.
+    @ObservationIgnored var checksImageUpdatesInBackground = false
+    /// UserDefaults key of the Settings toggle; unset means on.
+    static let imageUpdateChecksKey = "checkImageUpdates"
+    /// The container being recreated, with its step and pull progress.
+    var containerRecreation: ContainerRecreation?
+    /// The container whose Recreate sheet is showing.
+    var containerToRecreate: ContainerSummary?
+
     /// The registries this Mac is signed in to (`container registry list`).
     var registryLogins: [RegistryLogin] = []
     /// Why the registry logins couldn't be listed, or the last sign-out failed.
@@ -439,6 +458,7 @@ final class ContainersViewModel {
         switch await imagesResult {
         case .success(let freshImages):
             images = Self.markInUse(freshImages, containers: containers)
+            checkImageUpdatesIfDue()
         case .failure(let error):
             // Non-fatal: keep stale image list, surface a non-blocking error message.
             errorMessage = error.localizedDescription
@@ -1257,6 +1277,114 @@ final class ContainersViewModel {
             dnsError = error.localizedDescription
         }
         await loadDNSDomains()
+    }
+
+    // MARK: Image updates
+
+    /// What the registry last said about `image` as it is now; nil when it hasn't
+    /// been asked since the image last changed.
+    func updateOutcome(for image: ImageSummary) -> ImageUpdateCheck.Outcome? {
+        ImageUpdates.outcome(for: image, in: imageUpdateChecks)
+    }
+
+    /// Whether `container` runs an older image than the newest one known for its reference.
+    func freshness(of container: ContainerSummary) -> ContainerImageFreshness {
+        ImageUpdates.freshness(of: container, images: images, checks: imageUpdateChecks)
+    }
+
+    /// Images whose registry has a newer image for their tag.
+    var imagesWithUpdates: [ImageSummary] {
+        images.filter { updateOutcome(for: $0) == .updateAvailable }
+    }
+
+    /// Starts a background check when it's on and the last one is old enough.
+    private func checkImageUpdatesIfDue(now: Date = Date()) {
+        guard checksImageUpdatesInBackground,
+              UserDefaults.standard.object(forKey: Self.imageUpdateChecksKey) as? Bool ?? true,
+              !isCheckingImageUpdates,
+              ImageUpdates.isCheckDue(lastCheck: lastImageUpdateCheck, now: now)
+        else { return }
+        Task { await checkImageUpdates(userInitiated: false) }
+    }
+
+    /// Asks each pulled, tagged image's registry whether the tag names a newer image,
+    /// four at a time. Only a check the user asked for may show a Keychain prompt
+    /// for a login another program saved. Checking replaces earlier answers, so a
+    /// registry that stopped answering doesn't leave an old "update available".
+    func checkImageUpdates(userInitiated: Bool = true) async {
+        guard !isCheckingImageUpdates else { return }
+        isCheckingImageUpdates = true
+        defer { isCheckingImageUpdates = false }
+        lastImageUpdateCheck = Date()
+
+        let references = images.filter(ImageUpdates.isCheckable).map(\.reference)
+        let runtime = self.runtime
+        var results: [String: ImageUpdateCheck] = [:]
+        await withTaskGroup(of: (String, ImageUpdateCheck?).self) { group in
+            var pending = references.makeIterator()
+            func addNext() {
+                guard let reference = pending.next() else { return }
+                group.addTask {
+                    (reference, try? await runtime.checkImageUpdate(reference: reference, allowKeychainPrompt: userInitiated))
+                }
+            }
+            for _ in 0..<4 { addNext() }
+            for await (reference, check) in group {
+                if let check { results[reference] = check }
+                addNext()
+            }
+        }
+        imageUpdateChecks = results
+    }
+
+    /// Pulls the newer image for `image`'s tag, then checks it again so its badge clears.
+    @discardableResult
+    func pullUpdate(for image: ImageSummary) async -> Bool {
+        guard await pullImage(reference: image.reference) else { return false }
+        if let check = try? await runtime.checkImageUpdate(reference: image.reference, allowKeychainPrompt: true) {
+            imageUpdateChecks[image.reference] = check
+        }
+        return true
+    }
+
+    /// Recreates `container` from its own settings with the newest image for its
+    /// reference (pulled first when `pullFirst`), with the steps in `containerRecreation`.
+    ///
+    /// - Returns: Why it failed, or nil when it worked.
+    func recreate(_ container: ContainerSummary, pullFirst: Bool) async -> String? {
+        guard containerRecreation == nil else { return "Another container is being recreated." }
+        let id = container.id
+        containerRecreation = ContainerRecreation(id: id, phase: pullFirst ? .pulling : .preparing)
+        defer { containerRecreation = nil }
+        stopWatcher.expectStop(of: [id])
+        let phase: @Sendable (ContainerRecreation.Phase) -> Void = { [weak self] phase in
+            Task { @MainActor in
+                guard self?.containerRecreation?.id == id else { return }
+                self?.containerRecreation?.phase = phase
+                if phase != .pulling { self?.containerRecreation?.progress = nil }
+            }
+        }
+        let progress: ImageProgressHandler = { [weak self] update in
+            Task { @MainActor in
+                guard self?.containerRecreation?.id == id, self?.containerRecreation?.phase == .pulling else { return }
+                self?.containerRecreation?.progress = update
+            }
+        }
+        do {
+            try await runtime.recreateContainer(id: id, pullFirst: pullFirst, phase: phase, progress: progress)
+        } catch is CancellationError {
+            return nil
+        } catch {
+            await refresh(quiet: true)
+            return error.localizedDescription
+        }
+        await refresh(quiet: true)
+        if pullFirst, let reference = container.imageReference,
+           let check = try? await runtime.checkImageUpdate(reference: reference, allowKeychainPrompt: true) {
+            imageUpdateChecks[reference] = check
+        }
+        imageActionResult = "Recreated \(container.name) with the latest \(container.image)"
+        return nil
     }
 
     // MARK: Registry logins

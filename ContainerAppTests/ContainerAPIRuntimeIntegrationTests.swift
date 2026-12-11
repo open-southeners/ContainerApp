@@ -439,6 +439,54 @@ struct ContainerAPIRuntimeIntegrationTests {
     }
 }
 
+extension ContainerAPIRuntimeIntegrationTests {
+
+    /// Asks Docker Hub about alpine:latest (a manifest HEAD; nothing is pulled) and
+    /// expects an answer: the comparable digest must match when the tag hasn't moved.
+    @Test("checkImageUpdate asks the registry about a pulled tag", .timeLimit(.minutes(1)))
+    func imageUpdateCheck() async throws {
+        let runtime = ContainerAPIRuntime()
+        let reference = "docker.io/library/alpine:latest"
+        guard try await runtime.listImages().contains(where: { $0.reference == reference }) else { return }
+        let check = try await runtime.checkImageUpdate(reference: reference, allowKeychainPrompt: false)
+        #expect(check.localDigest.hasPrefix("sha256:"))
+        if case .unavailable(let reason) = check.outcome {
+            Issue.record("Docker Hub didn't answer: \(reason)")
+        }
+    }
+
+    /// Recreates a scratch container from the image it already has and checks it
+    /// comes back running under the same name with the same settings.
+    @Test("recreateContainer replaces a container and keeps its settings", .timeLimit(.minutes(3)))
+    func recreate() async throws {
+        let runtime = ContainerAPIRuntime()
+        let name = uniqueContainerName(suffix: "recreate")
+        defer { runCLI(["delete", "--force", name]) }
+        let request = ContainerRunRequest(
+            image: "alpine:latest",
+            name: name,
+            arguments: ["sleep", "300"],
+            environment: ["GREETING=recreated"],
+            labels: ["com.opensoutheners.test=recreate"]
+        )
+        _ = try await runtime.runContainer(request) { _ in }
+        let before = try #require(try await runtime.listContainers().first { $0.id == name })
+
+        let phases = StepCollector()
+        try await runtime.recreateContainer(id: name, pullFirst: false, phase: { phases.add($0.rawValue) }, progress: { _ in })
+
+        #expect(phases.all.contains(ContainerRecreation.Phase.replacing.rawValue))
+        #expect(phases.all.contains(ContainerRecreation.Phase.starting.rawValue))
+        let after = try #require(try await runtime.listContainers().first { $0.id == name })
+        #expect(after.state == .running)
+        #expect(after.imageDigest == before.imageDigest)
+        #expect(after.createdAt != before.createdAt)
+        let inspection = try await runtime.inspect(id: name)
+        #expect(inspection.json.contains("GREETING=recreated"))
+        #expect(inspection.json.contains("com.opensoutheners.test"))
+    }
+}
+
 /// Collects progress steps from the runtime's threads.
 private final class StepCollector: @unchecked Sendable {
     private let lock = NSLock()

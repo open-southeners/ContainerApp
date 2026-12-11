@@ -244,6 +244,21 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   logout` command. `RegistryLoginErrors.withSignInHint` adds "sign in under Settings →
   Registries" to image errors that say the registry wants a login. Tests must never save or
   delete a real login: the integration test only lists and tries a wrong password.
+- **Image updates and recreate** (`ImageUpdates`, `ContainerAPIRuntime+Updates.swift`) — a
+  check is a manifest `HEAD` (`RegistryClient.resolve`) compared with the local image's
+  digest, unwrapped from the image store's `containerizationIndexIndirect` index when the tag
+  names a single manifest (`comparableDigest`; `ClientImage.resolved()` isn't public). Only
+  pulled, tagged images are checked: built or loaded ones carry the
+  `com.apple.containerization.image.name` annotation (`ImageSummary.isBuiltLocally`). An
+  answer is stored with the local digest it was made against and ignored once the image
+  changes. Background checks run from `refresh` every `ImageUpdates.checkInterval` (6 h,
+  Settings toggle `checkImageUpdates`, set up at launch only, never in tests) and never show
+  a Keychain prompt (`kSecUseAuthenticationUIFail`); Check for Updates may. A container's
+  freshness compares its recorded image digest (`ContainerSummary.imageDigest`) with the
+  image's, then the image with its registry. `recreateContainer` = optional pull → same
+  `ContainerConfiguration` with the new image descriptor → stop → delete → create → start,
+  re-creating the original when create fails; only the pull can be cancelled. `--rm` and
+  `--kernel-arg` aren't in the stored configuration, so they don't carry over.
 - **Disk usage and DNS** (Settings → Storage / DNS) — `diskUsage()` maps `ClientDiskUsage.get()`
   (`container system df`). DNS domains are listed by reading `/etc/resolver/containerization.*`
   (no privileges needed); create/delete run `container system dns create|delete` as an

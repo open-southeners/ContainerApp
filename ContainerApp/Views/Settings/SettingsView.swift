@@ -66,6 +66,8 @@ private struct GeneralSettingsTab: View {
 
             StopNotificationsSection()
 
+            ImageUpdatesSection()
+
             UpdatesSection()
 
             LicensesSection()
@@ -173,6 +175,28 @@ private struct DockerCompatSection: View {
             refreshStatus()
         } catch {
             errorMessage = "Could not update \(rcDisplayPath): \(error.localizedDescription)"
+        }
+    }
+}
+
+// MARK: - Image updates section
+
+/// Whether images are checked with their registries in the background.
+private struct ImageUpdatesSection: View {
+    @AppStorage(ContainersViewModel.imageUpdateChecksKey) private var isEnabled = true
+
+    var body: some View {
+        Section {
+            Toggle("Check images for updates", isOn: $isEnabled)
+        } header: {
+            Text("Image Updates")
+        } footer: {
+            Text("""
+                Every few hours, asks the registry of each pulled image whether its tag now names a newer \
+                image, and marks the images and containers that have one. It only reads the tag's digest, \
+                which doesn't count as a pull. Images → Check for Updates asks at any time.
+                """)
+                .foregroundStyle(.secondary)
         }
     }
 }

@@ -326,6 +326,18 @@ private final class FailingStopMockRuntime: ContainerRuntime {
         try await inner.signOutOfRegistry(host: host)
     }
 
+    func checkImageUpdate(reference: String, allowKeychainPrompt: Bool) async throws -> ImageUpdateCheck {
+        try await inner.checkImageUpdate(reference: reference, allowKeychainPrompt: allowKeychainPrompt)
+    }
+
+    func recreateContainer(
+        id: String, pullFirst: Bool,
+        phase: @escaping @Sendable (ContainerRecreation.Phase) -> Void,
+        progress: @escaping ImageProgressHandler
+    ) async throws {
+        try await inner.recreateContainer(id: id, pullFirst: pullFirst, phase: phase, progress: progress)
+    }
+
     func diskUsage() async throws -> DiskUsageSummary {
         try await inner.diskUsage()
     }

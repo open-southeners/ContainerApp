@@ -62,6 +62,11 @@ struct ImageDetailPanel: View {
                     DetailBadge(title: "In Use", systemImage: "checkmark.circle.fill", color: .green)
                 }
 
+                if model.updateOutcome(for: image) == .updateAvailable {
+                    DetailBadge(title: "Update Available", systemImage: "arrow.down.circle.fill", color: .blue)
+                        .help("The registry has a newer image for \(image.tag ?? "this tag"): pull it, then recreate the containers that use it")
+                }
+
                 Spacer()
 
                 // Full labels when they fit, icons only (with tooltips) when narrow.
@@ -126,6 +131,12 @@ struct ImageDetailPanel: View {
                 model.openRunSheet(image: image.reference)
             }
             .disabled(model.systemStatus != .running)
+            if model.updateOutcome(for: image) == .updateAvailable {
+                DetailActionButton(title: "Pull Update", systemImage: "arrow.down.circle", iconOnly: iconOnly) {
+                    Task { await model.pullUpdate(for: image) }
+                }
+                .disabled(model.imageTransfer != nil)
+            }
             DetailActionButton(title: "Tag", systemImage: "tag", iconOnly: iconOnly, action: onTag)
             DetailActionButton(title: "Push", systemImage: "arrow.up.circle", iconOnly: iconOnly) {
                 Task { await model.pushImage(image) }
@@ -234,6 +245,19 @@ private struct ImageOverviewView: View {
             row("Created", image.createdAt.map(Self.dateFormatter.string(from:)) ?? "–")
             row("Size", image.sizeBytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .binary) } ?? "–")
             row("Used By", usedBy.isEmpty ? "No containers" : usedBy.joined(separator: "\n"))
+            row("Updates", updatesText)
+        }
+    }
+
+    /// What the registry last said about this image's tag, or why it isn't asked.
+    private var updatesText: String {
+        if image.isBuiltLocally { return "Built or loaded on this Mac" }
+        guard ImageUpdates.isCheckable(image) else { return "Not checked: no registry tag" }
+        switch model.updateOutcome(for: image) {
+        case .upToDate: return "Up to date"
+        case .updateAvailable: return "Newer image in the registry"
+        case .unavailable(let reason): return reason
+        case nil: return model.isCheckingImageUpdates ? "Checking…" : "Not checked yet"
         }
     }
 

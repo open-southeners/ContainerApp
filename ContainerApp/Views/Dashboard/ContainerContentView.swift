@@ -90,8 +90,11 @@ struct ContainerContentView: View {
                         // space after fixed-width columns are laid out.  This makes
                         // the table stretch to fill the pane horizontally.
                         TableColumn("Name", value: \.name) { container in
-                            Text(container.name)
-                                .fontWeight(.medium)
+                            HStack(spacing: 4) {
+                                Text(container.name)
+                                    .fontWeight(.medium)
+                                ImageFreshnessIcon(freshness: model.freshness(of: container))
+                            }
                         }
 
                         // Image: also unconstrained so it can grow with the window
@@ -171,6 +174,13 @@ struct ContainerContentView: View {
                                 Label("Kill", systemImage: "bolt.circle")
                             }
                             .disabled(!isRunning)
+
+                            Button {
+                                model.containerToRecreate = container
+                            } label: {
+                                Label("Recreate with Latest Image…", systemImage: "arrow.triangle.2.circlepath")
+                            }
+                            .disabled(model.systemStatus != .running || model.containerRecreation != nil)
 
                             Button(role: .destructive) {
                                 Task { await model.delete(container) }

@@ -83,6 +83,16 @@ struct ContainersDashboardView: View {
                     .disabled(model.systemStatus != .running && model.imageBuild == nil)
 
                     Button {
+                        Task { await model.checkImageUpdates() }
+                    } label: {
+                        Label("Check for Updates", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .help(model.isCheckingImageUpdates
+                          ? "Asking the registries…"
+                          : "Ask each pulled image's registry whether its tag has a newer image")
+                    .disabled(model.systemStatus != .running || model.isCheckingImageUpdates)
+
+                    Button {
                         ImageArchivePanel.load(model: model)
                     } label: {
                         Label("Load Images", systemImage: "square.and.arrow.up.on.square")
@@ -144,6 +154,14 @@ struct ContainersDashboardView: View {
         }
         .sheet(isPresented: $isPullingImage) {
             PullImageSheet()
+        }
+        .sheet(item: $model.containerToRecreate) { container in
+            RecreateContainerSheet(
+                container: container,
+                freshness: model.freshness(of: container),
+                canPull: container.imageReference.map(ImageUpdates.isCheckable(reference:)) == true
+                    && model.image(withReference: container.imageReference ?? "")?.isBuiltLocally != true
+            )
         }
         .task {
             // Initial full refresh (shows isLoading indicator)

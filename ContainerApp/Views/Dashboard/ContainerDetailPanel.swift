@@ -40,6 +40,17 @@ struct ContainerDetailPanel: View {
                 // State badge
                 DetailBadge(title: container.state.displayName, systemImage: container.state.systemImage, color: container.state.color)
 
+                switch model.freshness(of: container) {
+                case .current:
+                    EmptyView()
+                case .newerImagePulled:
+                    DetailBadge(title: "Newer Image", systemImage: "arrow.triangle.2.circlepath", color: .orange)
+                        .help("A newer \(container.image) was pulled after this container was created: recreate it to use it")
+                case .updateAvailable:
+                    DetailBadge(title: "Update Available", systemImage: "arrow.down.circle.fill", color: .blue)
+                        .help("The registry has a newer \(container.image): recreate the container to pull and use it")
+                }
+
                 Spacer()
 
                 // Full labels when they fit, icons only (with tooltips) when narrow.
@@ -108,6 +119,11 @@ struct ContainerDetailPanel: View {
                     Task { await model.kill(container) }
                 }
                 .disabled(!isRunning)
+
+                actionButton("Recreate", systemImage: "arrow.triangle.2.circlepath", iconOnly: iconOnly) {
+                    model.containerToRecreate = container
+                }
+                .disabled(model.systemStatus != .running || model.containerRecreation != nil)
 
                 actionButton("Delete", systemImage: "trash", role: .destructive, iconOnly: iconOnly) {
                     Task { await model.delete(container) }

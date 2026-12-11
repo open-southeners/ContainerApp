@@ -55,7 +55,8 @@ It then installs the recommended Linux kernel and starts the container system. A
 ### Dashboard
 - Sidebar grouped into Containers (All / Running / Stopped), Resources (Images, Volumes, Networks) and Projects (Compose), with counts and the container system's status
 - Containers list with live CPU and memory, and a search field (⌘F) for each page
-- Per-container panel with **Overview**, **Environment**, **Logs** and **Stats** tabs, plus **Shell**, **Stop**, **Kill** and **Delete**
+- Per-container panel with **Overview**, **Environment**, **Logs** and **Stats** tabs, plus **Shell**, **Stop**, **Kill**, **Recreate** and **Delete**
+- **Image updates**: pulled images are checked with their registries every few hours; images with a newer version and the containers on an older image are marked, and **Recreate** moves a container to the newest image with the same settings
 - Live logs that follow the output as it's written, with a line filter, pause and the VM's boot log
 - Clickable details on the Overview: ports open in the browser, bind mounts in Finder, the image in Images; the ID and addresses copy
 - Stats for the last minute: CPU, memory, network and disk I/O

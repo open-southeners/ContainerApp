@@ -54,7 +54,7 @@ extension ContainerAPIRuntime {
 
 /// The Keychain helper the CLI uses, called off the main actor: Security framework
 /// calls are synchronous and can wait on `securityd`.
-private enum RegistryKeychain {
+enum RegistryKeychain {
     static func run<T: Sendable>(_ body: @escaping @Sendable (KeychainHelper) throws -> T) async throws -> T {
         try await Task.detached(priority: .userInitiated) {
             try body(KeychainHelper(securityDomain: Constants.keychainID))

@@ -54,8 +54,16 @@ struct ImagesView: View {
                         // with no constraint is the only one the layout engine treats
                         // as truly resizable to fill the parent.
                         TableColumn("Name", value: \.displayName) { image in
-                            Text(image.displayName)
-                                .fontWeight(.medium)
+                            HStack(spacing: 4) {
+                                Text(image.displayName)
+                                    .fontWeight(.medium)
+                                if model.updateOutcome(for: image) == .updateAvailable {
+                                    Image(systemName: "arrow.down.circle.fill")
+                                        .foregroundStyle(.blue)
+                                        .help("The registry has a newer image for this tag")
+                                        .accessibilityLabel("Update available")
+                                }
+                            }
                         }
 
                         TableColumn("Tag", sortUsing: KeyPathComparator(\.tag)) { image in
@@ -113,6 +121,10 @@ struct ImagesView: View {
                             Divider()
 
                             Button("Tag…") { imageToTag = image }
+                            if model.updateOutcome(for: image) == .updateAvailable {
+                                Button("Pull Update") { Task { await model.pullUpdate(for: image) } }
+                                    .disabled(model.imageTransfer != nil)
+                            }
                             Button("Push") { Task { await model.pushImage(image) } }
                                 .disabled(model.imageTransfer != nil)
                             Button("Save…") { ImageArchivePanel.save([image], model: model) }

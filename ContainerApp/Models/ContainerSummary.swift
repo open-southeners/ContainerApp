@@ -24,4 +24,7 @@ struct ContainerSummary: Identifiable, Hashable, Codable, Sendable {
     /// reference in its configuration. Unlike `image`, this field is **not**
     /// stripped of the `docker.io/library/` prefix.
     var imageReference: String? = nil
+    /// Digest of the image the container was created from (`sha256:…`); a newer
+    /// image under the same reference has another one.
+    var imageDigest: String? = nil
 }

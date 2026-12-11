@@ -173,6 +173,36 @@ actor MockStore {
         registryLogins.removeAll { $0.host == host }
     }
 
+    /// What the demo registry has for each tag: an update for postgres:17, the same
+    /// image for other pulled tags.
+    var registryUpdates = MockContainerRuntime.seedRegistryUpdates
+
+    func checkUpdate(reference: String) throws -> ImageUpdateCheck {
+        guard let image = images.first(where: { $0.reference == reference }) else {
+            throw ContainerRuntimeError.notFound(id: reference)
+        }
+        let outcome: ImageUpdateCheck.Outcome = registryUpdates[reference].map { $0 != image.digest } == true
+            ? .updateAvailable : .upToDate
+        return ImageUpdateCheck(localDigest: image.digest, outcome: outcome, checkedAt: Date())
+    }
+
+    /// "Pulls" `reference`: its image takes the registry's digest.
+    func pullUpdate(reference: String) {
+        guard let digest = registryUpdates[reference],
+              let index = images.firstIndex(where: { $0.reference == reference }) else { return }
+        images[index].digest = digest
+    }
+
+    /// Points the container at the current digest of its image and restarts it if it ran.
+    func recreate(id: String) throws {
+        guard let index = containers.firstIndex(where: { $0.id == id }) else {
+            throw ContainerRuntimeError.notFound(id: id)
+        }
+        let reference = containers[index].imageReference
+        containers[index].imageDigest = images.first { $0.reference == reference }?.digest
+        containers[index].createdAt = Date()
+    }
+
     func createVolume(name: String) throws {
         guard !volumes.contains(where: { $0.name == name }) else {
             throw ContainerRuntimeError.requestFailed(message: "volume '\(name)' already exists")
@@ -215,7 +245,29 @@ final class MockContainerRuntime: ContainerRuntime {
     )
 
     // Seed data is static so it can be referenced before `self` is available.
-    fileprivate static let seedContainers: [ContainerSummary] = {
+    /// Images carry a digest; the containers record the digest of the image they
+    /// were made from, except web, made before nginx:latest was pulled again (so it
+    /// shows "newer image pulled").
+    fileprivate static let seedImages: [ImageSummary] = rawSeedImages.map { image in
+        var image = image
+        image.digest = "sha256:" + image.id
+        return image
+    }
+
+    fileprivate static let seedContainers: [ContainerSummary] = rawSeedContainers.map { container in
+        var container = container
+        container.imageDigest = container.name == "web"
+            ? "sha256:0" + String(repeating: "1", count: 63)
+            : seedImages.first { $0.reference == container.imageReference }?.digest
+        return container
+    }
+
+    /// Tags whose registry has a newer image than this Mac, by reference: the new digest.
+    fileprivate static let seedRegistryUpdates = [
+        "docker.io/library/postgres:17": "sha256:" + String(repeating: "f", count: 64),
+    ]
+
+    private static let rawSeedContainers: [ContainerSummary] = {
         let now = Date()
         let cal = Calendar.current
         return [
@@ -297,7 +349,7 @@ final class MockContainerRuntime: ContainerRuntime {
     ///
     /// `isInUse` is `false` in the seeds; the view model computes it later by
     /// cross-referencing against the container list.
-    fileprivate static let seedImages: [ImageSummary] = {
+    private static let rawSeedImages: [ImageSummary] = {
         // Ages in whole days under a week, whole weeks or whole months: tables show
         // calendar-relative dates ("last week"), which other ages change with the weekday.
         let now = Date()
@@ -977,7 +1029,12 @@ final class MockContainerRuntime: ContainerRuntime {
         }
         state.apply([.description("Unpacking image"), .setTotalItems(3), .setItems(3)])
         progress(state)
-        await store.addImage(Self.image(reference: normalized, sizeBytes: 48_000_000))
+        if await store.images.contains(where: { $0.reference == normalized }) {
+            // Pulling a tag again only changes it when the demo registry has a newer image.
+            await store.pullUpdate(reference: normalized)
+        } else {
+            await store.addImage(Self.image(reference: normalized, sizeBytes: 48_000_000))
+        }
         return normalized
     }
 
@@ -1128,6 +1185,45 @@ final class MockContainerRuntime: ContainerRuntime {
     func signOutOfRegistry(host: String) async throws {
         try await Task.sleep(for: .milliseconds(100))
         await store.signOut(host: host)
+    }
+
+    func checkImageUpdate(reference: String, allowKeychainPrompt: Bool) async throws -> ImageUpdateCheck {
+        try await Task.sleep(for: .milliseconds(150))
+        return try await store.checkUpdate(reference: reference)
+    }
+
+    func recreateContainer(
+        id: String, pullFirst: Bool,
+        phase: @escaping @Sendable (ContainerRecreation.Phase) -> Void,
+        progress: @escaping ImageProgressHandler
+    ) async throws {
+        guard let container = await store.containers.first(where: { $0.id == id }) else {
+            throw ContainerRuntimeError.notFound(id: id)
+        }
+        if pullFirst, let reference = container.imageReference {
+            phase(.pulling)
+            var update = ImageTransferProgress()
+            update.apply([.description("Fetching image"), .setTotalSize(40_000_000)])
+            for done in stride(from: 10_000_000, through: 40_000_000, by: 10_000_000) {
+                try await Task.sleep(for: .milliseconds(150))
+                update.apply([.setSize(Int64(done))])
+                progress(update)
+            }
+            await store.pullUpdate(reference: reference)
+        }
+        try Task.checkCancellation()
+        phase(.preparing)
+        if container.state == .running {
+            phase(.stopping)
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        phase(.replacing)
+        try await Task.sleep(for: .milliseconds(200))
+        try await store.recreate(id: id)
+        if container.state == .running {
+            phase(.starting)
+            try await Task.sleep(for: .milliseconds(200))
+        }
     }
 
     /// Demo networks: the built-in one, one shared by running containers and the
