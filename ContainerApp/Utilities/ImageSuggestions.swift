@@ -59,12 +59,30 @@ enum ImageSuggestions {
     static func local(matching text: String, in references: [String]) -> [ImageSuggestion] {
         let needle = text.trimmingCharacters(in: .whitespaces).lowercased()
         guard !needle.isEmpty else { return [] }
-        let matches = references.filter { $0.lowercased().contains(needle) && $0.lowercased() != needle }
+        let matches = references.filter { reference in
+            let lowered = reference.lowercased()
+            return lowered != needle && startsAPart(lowered, with: needle)
+        }
         let ranked = matches.sorted { lhs, rhs in
             let l = lhs.lowercased().hasPrefix(needle), r = rhs.lowercased().hasPrefix(needle)
             return l != r ? l : lhs < rhs
         }
         return ranked.prefix(maxLocal).map { ImageSuggestion(reference: $0, source: .local, detail: "On this Mac") }
+    }
+
+    /// Whether `needle` starts `reference` or one of its parts (after `/`, `:`, `-`, `_`
+    /// or `.`), so `post` finds `imresamu/postgis` but a lone `n` doesn't match every
+    /// name with an n in it.
+    static func startsAPart(_ reference: String, with needle: String) -> Bool {
+        if reference.hasPrefix(needle) { return true }
+        let separators: Set<Character> = ["/", ":", "-", "_", "."]
+        var index = reference.startIndex
+        while let found = reference[index...].firstIndex(where: separators.contains) {
+            let next = reference.index(after: found)
+            if reference[next...].hasPrefix(needle) { return true }
+            index = next
+        }
+        return false
     }
 
     /// Local suggestions, then remote ones not already listed.

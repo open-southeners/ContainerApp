@@ -36,6 +36,15 @@ struct ImageSuggestionsTests {
         #expect(ImageSuggestions.local(matching: " ", in: local).isEmpty)
     }
 
+    @Test func localMatchesStartAPartOfTheName() {
+        let local = ["alpine:3.23", "axllent/mailpit:v1.29", "imresamu/postgis:18-3.6.1-alpine3.23", "oven/bun:1", "redis:8-alpine"]
+        #expect(ImageSuggestions.local(matching: "n", in: local).isEmpty, "A letter inside a name doesn't match")
+        #expect(ImageSuggestions.local(matching: "post", in: local).map(\.reference) == ["imresamu/postgis:18-3.6.1-alpine3.23"])
+        #expect(ImageSuggestions.local(matching: "alp", in: local).map(\.reference)
+                == ["alpine:3.23", "imresamu/postgis:18-3.6.1-alpine3.23", "redis:8-alpine"])
+        #expect(ImageSuggestions.local(matching: "bun", in: local).map(\.reference) == ["oven/bun:1"])
+    }
+
     @Test func remoteSuggestionsSkipLocalOnes() {
         let local = [ImageSuggestion(reference: "nginx", source: .local)]
         let remote = [ImageSuggestion(reference: "nginx", source: .dockerHub), ImageSuggestion(reference: "nginx/unit", source: .dockerHub)]

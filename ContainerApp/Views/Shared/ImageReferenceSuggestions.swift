@@ -61,7 +61,11 @@ private struct ImageReferenceSuggestionsModifier: ViewModifier {
                 .frame(width: 16)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
+                    // One line, cut in the middle: menus centre wrapped lines, and the
+                    // tag at the end matters as much as the name at the start.
                     Text(suggestion.reference)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                     if suggestion.isOfficial {
                         Text("Official")
                             .font(.caption2.weight(.semibold))
@@ -75,7 +79,9 @@ private struct ImageReferenceSuggestionsModifier: ViewModifier {
                         .lineLimit(1)
                 }
             }
+            .multilineTextAlignment(.leading)
         }
+        .help(suggestion.reference)
     }
 
     private func icon(_ source: ImageSuggestion.Source) -> String {
