@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-12
+
 ### Added
 
 - **Menus for every page**: the menu bar gains Container, Image, Compose and System menus that act on what's selected on the current page (start, stop, open a shell, show logs, pin; run, tag, push, save, rebuild; Compose up, build, pull, down; start or stop the system and the builder, and every prune). File has Run Container, Pull, Build and Load Images, New Volume, New Network and Add Compose Project (⌘O); Edit ▸ Delete deletes the selection, asking first except for containers; View has Refresh and the container panel's tabs (⌥⌘1–4).
@@ -21,9 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **More run options**: the Run Container sheet has an **Advanced options** section for creating a container without starting it (like `container create`; the button then says **Create**), environment files (`--env-file`), network aliases, tmpfs mounts (`--tmpfs`), the size of `/dev/shm` (`--shm-size`), DNS servers, search domains, options and domain, or no DNS at all (`--no-dns`), capabilities to add or drop, resource limits (`--ulimit`) and kernel boot arguments (`--kernel-arg`). They're checked as you type and appear in the copyable `container` command.
 - **System page**: a new **System** page in the sidebar shows the container services' version and build, where the installation and its data live (with Show in Finder), the default kernel's version, file and boot arguments, and the running system's properties as `container system property list` prints them, with Copy. Its **Logs** tab shows the container services' own log, like `container system logs`, for the last 5 minutes, hour or day, with errors in red, an **Errors only** switch and a filter; it works while the system is stopped too.
 - **Notifications for finished tasks**: when a prune, pull, push, save, load, build or recreate finishes while you're in another app, Container posts a macOS notification with the result (such as "Deleted 56 images and freed 9.16 GB") instead of leaving it in the page's banner; clicking it opens the page or container it's about. While Container is in front, results still show in the banner. macOS asks for permission the first time one of these tasks starts; without it, or with Settings → General → **Notify when a long task finishes in the background** turned off, results stay in the banner. Errors always stay in the window.
-
 - **Prune other platforms**: the image prunes (Dangling Images…, All Unused Images…) and Settings → Storage → Prune Everything now also list, per image, the unpacked copies of platforms this Mac doesn't run, such as `linux/amd64` or `linux/s390x` copies left by earlier multi-platform pulls, with the space each takes, and remove them while keeping the image. Platforms a container runs are left alone, and a removed platform is unpacked again if you ever run it. The downloaded layers of those platforms stay until the image is deleted. When a prune lists more than one kind of item, each kind gets a checkbox to keep it.
-
 - **Image suggestions while typing**: the Image field in Run Container and Pull Image suggests images on this Mac that match, then Docker Hub repositories (official images first, with their descriptions), and once you type `:` after a name, that repository's tags, newest first. Choosing one in Run Container also names the container after it, as picking from the menu does. What you type is sent to Docker Hub's public search after a short pause; references to other registries (`ghcr.io/…`, `localhost:5000/…`) are only matched against images on this Mac.
 
 ### Changed
@@ -257,7 +257,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - XcodeGen `project.yml` as the sole source of truth for the Xcode project (`.xcodeproj` is gitignored).
 - App Sandbox disabled; `NSAppleEventsUsageDescription` declared for Terminal scripting.
 
-[Unreleased]: https://github.com/open-southeners/ContainerApp/compare/1.10.0...HEAD
+[Unreleased]: https://github.com/open-southeners/ContainerApp/compare/1.11.0...HEAD
+[1.11.0]: https://github.com/open-southeners/ContainerApp/compare/1.10.0...1.11.0
 [1.10.0]: https://github.com/open-southeners/ContainerApp/compare/1.9.0...1.10.0
 [1.9.0]: https://github.com/open-southeners/ContainerApp/compare/1.8.0...1.9.0
 [1.8.0]: https://github.com/open-southeners/ContainerApp/compare/1.7.0...1.8.0
