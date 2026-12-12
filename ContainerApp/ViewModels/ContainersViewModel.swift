@@ -367,9 +367,18 @@ final class ContainersViewModel {
     var statsHistory: [String: ContainerStatsHistory] = [:]
     /// CPU and memory across all running containers; drives the menu bar.
     var systemStatsHistory = SystemStatsHistory()
-    /// Seconds between live polls. The graphs plot one column per poll.
-    static let livePollInterval: Duration = .seconds(2)
-    private var livePollTask: Task<Void, Never>?
+    /// Seconds between live polls while a window or the popover is on screen, and the
+    /// time one graph column stands for. With only the menu bar readout showing, polls
+    /// come at `LivePollPace.background` and each fills several columns.
+    static let livePollInterval: Duration = LivePollPace.showing.interval
+    @ObservationIgnored private var livePollTask: Task<Void, Never>?
+    /// Whether a window or the popover is on screen. The app sets it (`SurfaceWatcher`),
+    /// which keeps AppKit out of the view model; until then every poll is at full pace.
+    @ObservationIgnored var isShowingSurface: @MainActor () -> Bool = { true }
+    /// The wait before the next live poll, and the pace it was started at.
+    @ObservationIgnored private var livePollWait: (task: Task<Void, Never>, pace: LivePollPace)?
+    /// When the histories last took a sample; nil while the system isn't running.
+    @ObservationIgnored private var lastHistoryRecord: Date?
 
     // MARK: Unexpected stops
 
@@ -661,10 +670,35 @@ final class ContainersViewModel {
         }
         livePollTask = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.pollLive()
-                try? await Task.sleep(for: Self.livePollInterval)
+                guard let self else { return }
+                await self.pollLive()
+                await self.waitForNextLivePoll()
             }
         }
+    }
+
+    /// Waits out the current pace's interval; `surfacesChanged()` cuts a background
+    /// wait short when something comes on screen.
+    private func waitForNextLivePoll() async {
+        let pace = LivePollPace(isShowing: isShowingSurface())
+        let wait = Task {
+            _ = try? await Task.sleep(for: pace.interval, tolerance: pace.tolerance)
+        }
+        livePollWait = (wait, pace)
+        await withTaskCancellationHandler {
+            await wait.value
+        } onCancel: {
+            wait.cancel()
+        }
+        livePollWait = nil
+    }
+
+    /// A window or the popover was shown, hidden, covered or uncovered. Something
+    /// coming on screen during a background wait polls at once, so it never opens on
+    /// numbers up to ten seconds old.
+    func surfacesChanged() {
+        guard let livePollWait, livePollWait.pace == .background, isShowingSurface() else { return }
+        livePollWait.task.cancel()
     }
 
     /// One live poll: system status, then (when running) the container list and
@@ -678,14 +712,14 @@ final class ContainersViewModel {
             _ = pinnedWatcher.observe(systemRunning: false, containers: nil, pinned: [])
             if !statsHistory.isEmpty { statsHistory = [:] }
             systemStatsHistory.reset()
+            lastHistoryRecord = nil
             publishWidgetSnapshot()
             return
         }
 
-        async let fetchedContainers = runtime.listContainers()
-        async let fetchedStats = runtime.stats(id: nil)
-        guard let freshContainers = try? await fetchedContainers,
-              let freshStats = try? await fetchedStats else { return }
+        guard let fresh = try? await runtime.listContainersWithStats() else { return }
+        let freshContainers = fresh.containers
+        let freshStats = fresh.stats
 
         // A container the stats skipped (it was stopping) keeps its last numbers.
         containers = Self.carryingStats(into: freshContainers, from: containers)
@@ -793,10 +827,14 @@ final class ContainersViewModel {
 
     /// Appends the merged `stats` to each container's history and the system history.
     private func recordHistory(at now: Date) {
+        let columns = LivePollPace.columns(elapsed: lastHistoryRecord.map { now.timeIntervalSince($0) })
+        lastHistoryRecord = now
         let cpus = Dictionary(containers.map { ($0.id, $0.cpus ?? 1) }, uniquingKeysWith: { first, _ in first })
         var history = statsHistory.filter { id, _ in stats.contains { $0.id == id } }
         for entry in stats {
-            history[entry.id, default: ContainerStatsHistory()].record(entry, cpus: cpus[entry.id], at: now)
+            history[entry.id, default: ContainerStatsHistory()].record(
+                entry, cpus: cpus[entry.id], at: now, columns: columns
+            )
         }
         statsHistory = history
 
@@ -806,7 +844,8 @@ final class ContainersViewModel {
             cpuPercent: combined.cpuPercent,
             memoryBytes: combined.memoryBytes,
             memoryAllocatedBytes: combined.memoryAllocatedBytes,
-            hostMemoryBytes: host.memoryBytes
+            hostMemoryBytes: host.memoryBytes,
+            columns: columns
         )
     }
 

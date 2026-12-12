@@ -39,6 +39,8 @@ final class ContainerAPIRuntime: ContainerRuntime {
     /// CLI (one process per command) do.
     var client: ContainerClient { ContainerClient() }
     private let systemCLI: ContainerSystemCLI
+    /// Image rows already mapped, so listing images doesn't read each one again.
+    let imageSummaries = ImageSummaryCache()
 
     // MARK: Init
 
@@ -216,19 +218,41 @@ final class ContainerAPIRuntime: ContainerRuntime {
             if let id {
                 return [try await client.stats(id: id).toContainerStats()]
             }
-            let running = try await containerSnapshots(status: .running)
-            return await withTaskGroup(of: ContainerApp.ContainerStats?.self) { group in
-                for snapshot in running {
-                    group.addTask { [client] in
-                        try? await client.stats(id: snapshot.id).toContainerStats()
-                    }
+            return await sampleStats(ids: try await containerSnapshots(status: .running).map(\.id))
+        }
+    }
+
+    /// The container list and the stats of its running containers from one listing.
+    /// The live poll reads both every 2 s, and listing decodes every container's whole
+    /// configuration, so asking the apiserver twice doubled that work.
+    func listContainersWithStats() async throws -> ContainerListWithStats {
+        try await request {
+            let snapshots = try await containerSnapshots()
+            let running = snapshots.filter { $0.status == .running }.map(\.id)
+            return ContainerListWithStats(
+                containers: snapshots.map { ManagedContainer($0).toContainerSummary() },
+                stats: await sampleStats(ids: running)
+            )
+        }
+    }
+
+    /// Samples the given containers together over one connection; one that stops
+    /// before it is sampled is left out.
+    private func sampleStats(ids: [String]) async -> [ContainerApp.ContainerStats] {
+        guard !ids.isEmpty else { return [] }
+        // `client` makes a connection each time it is read: read it once for the sample.
+        let client = self.client
+        return await withTaskGroup(of: ContainerApp.ContainerStats?.self) { group in
+            for id in ids {
+                group.addTask {
+                    try? await client.stats(id: id).toContainerStats()
                 }
-                var collected: [ContainerApp.ContainerStats] = []
-                for await stats in group {
-                    if let stats { collected.append(stats) }
-                }
-                return collected
             }
+            var collected: [ContainerApp.ContainerStats] = []
+            for await stats in group {
+                if let stats { collected.append(stats) }
+            }
+            return collected
         }
     }
 
@@ -661,13 +685,25 @@ final class ContainerAPIRuntime: ContainerRuntime {
 
     // MARK: - Image management
 
+    /// Images as `container image list` shows them. Mapping one image reads its index
+    /// and every stored manifest and configuration from the image service, a few
+    /// round trips each, so rows already mapped are reused (`ImageSummaryCache`) and
+    /// a refresh usually costs the one listing.
     func listImages() async throws -> [ImageSummary] {
         try await request {
             let config = try await systemConfig()
+            let images = try await userImages(config)
             var summaries: [ImageSummary] = []
-            for image in try await userImages(config) {
-                summaries.append(try await image.toImageResource(containerSystemConfig: config).toImageSummary())
+            for image in images {
+                if let known = imageSummaries.summary(reference: image.reference, digest: image.digest) {
+                    summaries.append(known)
+                    continue
+                }
+                let summary = try await image.toImageResource(containerSystemConfig: config).toImageSummary()
+                imageSummaries.store(summary, reference: image.reference, digest: image.digest)
+                summaries.append(summary)
             }
+            imageSummaries.keep(only: Set(images.map(\.reference)))
             return summaries
         }
     }
@@ -715,7 +751,9 @@ final class ContainerAPIRuntime: ContainerRuntime {
     /// Fetches and unpacks the image like `container image pull`, but only for the
     /// default platform (`ImagePlatforms`), not every platform the image offers.
     func pullImage(reference: String, progress: @escaping ImageProgressHandler) async throws -> String {
-        try await request(id: reference) {
+        // Another platform of an image already here keeps its digest: map it again.
+        defer { imageSummaries.removeAll() }
+        return try await request(id: reference) {
             let config = try await systemConfig()
             let normalized = try ClientImage.normalizeReference(reference, containerSystemConfig: config)
             let platform = try await Self.pullPlatform(for: normalized, config: config)
@@ -811,7 +849,8 @@ final class ContainerAPIRuntime: ContainerRuntime {
 
     /// Imports a tar archive and unpacks what it holds, like `container image load -i`.
     func loadImages(from url: URL, progress: @escaping ImageProgressHandler) async throws -> [String] {
-        try await request {
+        defer { imageSummaries.removeAll() }
+        return try await request {
             let tracker = ProgressTracker(progress)
             await tracker.send([.description("Loading archive")])
             let result = try await ClientImage.load(from: url.path(percentEncoded: false))

@@ -219,6 +219,10 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   so `cleanUpOrphanedBlobs` keeps them. Containers clone snapshots copy-on-write, so removing one
   never touches a container. `PruneSheet` groups with checkboxes whenever a preview has several
   categories.
+- **Image list** — mapping one image costs several image-service round trips, so `listImages()`
+  reuses rows from `ImageSummaryCache` (by reference, while the digest is the same and the row is
+  under 30 s old; emptied after the app's own pull or load). The age limit covers what a digest
+  doesn't: another platform of the same index pulled from a terminal or Compose.
 - **Image actions** — `pullImage`/`pushImage` (then `unpack`, as the CLI does), `tagImage`,
   `saveImages` (the output file must exist first) and `loadImages` mirror `container image
   pull/tag/push/save/load` through `ClientImage` with `RequestScheme.https`. Platforms come from `ImagePlatforms`, not
@@ -345,9 +349,16 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   mid-sample. The dashboard polls every 5s via a `quiet` refresh (no loading spinner) in a
   `.task` that cancels on close.
 - **Live stats** — the app starts `startLivePolling()` at launch (skipped when hosting unit
-  tests): every `livePollInterval` (2s) `pollLive()` fetches status, list and stats together
+  tests): every `livePollInterval` (2s; 10 s while no window or popover is on screen, see below) `pollLive()` fetches status, list and stats together
   and appends to `statsHistory` (per container) and `systemStatsHistory` (all running
-  containers). Graphs plot one column per poll, so 30 samples = "last 60 s". History is only
+  containers). The list and stats come from one `listContainersWithStats()` (one listing, the
+  running ids sampled over one connection; other runtimes get the protocol's default of both calls). Graphs plot one column per 2 s, so 30 samples = "last 60 s".
+  `LivePollPace` picks the wait: `.showing` (2 s) while `SurfaceWatcher.isShowing` finds a visible,
+  unoccluded window that isn't an `NSStatusBarWindow` (the dashboard, Settings, the popover),
+  else `.background` (10 s). Window notifications call `surfacesChanged()`, which cuts a
+  background wait short. A sample fills `LivePollPace.columns(elapsed:)` columns (1–5), so
+  the time scale holds; stop and pinned-change notices can lag by up to 10 s. The view model
+  takes `isShowingSurface` as a closure so it stays free of AppKit (tests leave it `true`). History is only
   recorded by the live poll, never by `refresh`, so columns stay evenly spaced. Every
   `diskUsageInterval` (60 s) the poll also rereads `diskUsage()` in the background for the menu
   bar's DISK line, the popover and the widgets (`WidgetSnapshot.diskBytes`). Rates come
