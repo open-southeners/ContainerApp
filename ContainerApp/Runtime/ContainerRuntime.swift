@@ -1,5 +1,11 @@
 import Foundation
 
+/// One reading of the container list with the stats of its running containers.
+struct ContainerListWithStats: Sendable {
+    var containers: [ContainerSummary]
+    var stats: [ContainerStats]
+}
+
 /// Abstraction over a container backend (CLI or native Swift).
 /// All methods are async throws so the caller never blocks the main actor.
 protocol ContainerRuntime: Sendable {
@@ -11,6 +17,9 @@ protocol ContainerRuntime: Sendable {
     /// returned offset to follow it (`-f`).
     func readLog(id: String, source: LogSource, after offset: UInt64?, tail: Int) async throws -> LogChunk
     func stats(id: String?) async throws -> [ContainerStats]
+    /// The container list and the stats of its running containers, read together:
+    /// what the live poll needs every tick. Defaults to the two calls side by side.
+    func listContainersWithStats() async throws -> ContainerListWithStats
     /// Starts a stopped/created/exited container (`container start <id>`).
     func start(id: String) async throws
     func stop(id: String) async throws
@@ -151,4 +160,12 @@ protocol ContainerRuntime: Sendable {
     /// The container services' own log entries from the last `window`, like
     /// `container system logs --last`.
     func systemLogs(last window: SystemLogWindow) async throws -> [SystemLogEntry]
+}
+
+extension ContainerRuntime {
+    func listContainersWithStats() async throws -> ContainerListWithStats {
+        async let containers = listContainers()
+        async let stats = stats(id: nil)
+        return ContainerListWithStats(containers: try await containers, stats: try await stats)
+    }
 }

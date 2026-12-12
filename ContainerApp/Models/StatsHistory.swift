@@ -2,7 +2,7 @@ import Foundation
 
 /// One stats sample for one container, as the graphs plot it.
 struct StatsSample: Hashable, Sendable {
-    let time: Date
+    var time: Date
     /// CPU use as a share of the container's allocated cores, 0–100. `nil` on the first sample.
     var cpuPercent: Double?
     var memoryBytes: UInt64?
@@ -43,7 +43,11 @@ struct ContainerStatsHistory: Hashable, Sendable {
     /// Appends a sample built from `stats` taken at `time`. `cpuPercent` is the
     /// single-core percentage the view model already worked out; it's divided by
     /// `cpus` so 100 means every allocated core is busy.
-    mutating func record(_ stats: ContainerStats, cpus: Int?, at time: Date) {
+    ///
+    /// `columns` is how many graph columns the sample fills (`LivePollPace.columns`):
+    /// a poll that covers several columns' time repeats its sample, whose rates are
+    /// averages over that time. A container's first sample always fills one.
+    mutating func record(_ stats: ContainerStats, cpus: Int?, at time: Date, columns: Int = 1) {
         let elapsed = latest.map { time.timeIntervalSince($0.time) } ?? 0
 
         func rate(_ current: UInt64?, _ previous: UInt64?) -> Double? {
@@ -68,7 +72,13 @@ struct ContainerStatsHistory: Hashable, Sendable {
             processCount: stats.processCount
         )
 
-        samples.append(sample)
+        let count = samples.isEmpty ? 1 : max(1, columns)
+        let step = elapsed / Double(count)
+        for column in 1...count {
+            var filled = sample
+            filled.time = time.addingTimeInterval(-step * Double(count - column))
+            samples.append(filled)
+        }
         if samples.count > Self.capacity {
             samples.removeFirst(samples.count - Self.capacity)
         }
@@ -119,10 +129,13 @@ struct SystemStatsHistory: Hashable, Sendable {
     /// the popover's grid share one scale.
     var cpuScale: Double { StatsScale.cpu(for: cpuPercents) }
 
+    /// `columns` is how many graph columns the sample fills, as for a container's history.
     mutating func record(
-        cpuPercent: Double, memoryBytes: UInt64, memoryAllocatedBytes: UInt64, hostMemoryBytes: UInt64
+        cpuPercent: Double, memoryBytes: UInt64, memoryAllocatedBytes: UInt64, hostMemoryBytes: UInt64,
+        columns: Int = 1
     ) {
-        cpuPercents.append(min(100, max(0, cpuPercent)))
+        let count = cpuPercents.isEmpty ? 1 : max(1, columns)
+        cpuPercents.append(contentsOf: Array(repeating: min(100, max(0, cpuPercent)), count: count))
         if cpuPercents.count > Self.capacity {
             cpuPercents.removeFirst(cpuPercents.count - Self.capacity)
         }

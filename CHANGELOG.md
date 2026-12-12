@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Container uses much less CPU in the background. With only the menu bar readout on screen it now updates every 10 seconds instead of every 2, and goes back to every 2 seconds as soon as the popover, the dashboard or any other window is showing. The graphs keep their time scale: an update that covers 10 seconds fills five columns with its average. A container that stops on its own or a pinned container that changes is noticed within 10 seconds when no window is open.
+- The Images page no longer rereads every image from the container system on each refresh, and each update reads the container list once instead of twice. A platform added to an image you already have from outside Container (a terminal, say) can take up to 30 seconds to show in its size and architectures.
+
 ## [1.11.0] - 2026-12-12
 
 ### Added

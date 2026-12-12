@@ -26,19 +26,53 @@ struct MenuBarLabel: View {
 
     /// The app icon as an 18 pt template image.
     @MainActor
-    static var icon: NSImage {
+    static let icon: NSImage = {
         let image = (NSImage(named: "TopBarIcon")?.copy() as? NSImage) ?? NSImage(
             systemSymbolName: "shippingbox", accessibilityDescription: "Container"
         ) ?? NSImage()
         image.isTemplate = true
         image.size = NSSize(width: 18, height: 18)
         return image
+    }()
+
+    static let sparklineSize = CGSize(width: 40, height: 14)
+
+    /// Everything the rendered image shows. The live poll calls `render` every 2 s,
+    /// mostly with numbers that draw the same pixels, and each new image costs an
+    /// off-screen SwiftUI render plus a redraw of the status item.
+    struct RenderKey: Equatable {
+        let runningCount: Int
+        /// Each sample's height in device pixels, as `Sparkline` draws it.
+        let sparkline: [Int]
+        let memory: String
+        let disk: String?
+        let scale: CGFloat
+
+        init(runningCount: Int, cpu: [Double], cpuScale: Double, memoryBytes: UInt64, diskBytes: UInt64?, scale: CGFloat) {
+            let peak = max(cpuScale, 1)
+            let rows = Double(MenuBarLabel.sparklineSize.height - 1) * Double(scale)
+            self.runningCount = runningCount
+            self.sparkline = cpu.map { Int((min(max($0, 0), peak) / peak * rows).rounded()) }
+            self.memory = StatsFormat.bytes(memoryBytes)
+            self.disk = diskBytes.map(StatsFormat.diskBytes)
+            self.scale = scale
+        }
     }
 
+    @MainActor private static var lastRender: (key: RenderKey, image: NSImage)?
+
+    /// The readout as one template image; the same image again while nothing it shows
+    /// has changed, so the menu bar isn't redrawn.
     @MainActor
     static func render(
         runningCount: Int, cpu: [Double], cpuScale: Double, memoryBytes: UInt64, diskBytes: UInt64? = nil
     ) -> NSImage {
+        let key = RenderKey(
+            runningCount: runningCount, cpu: cpu, cpuScale: cpuScale, memoryBytes: memoryBytes,
+            diskBytes: diskBytes, scale: NSScreen.main?.backingScaleFactor ?? 2
+        )
+        if let lastRender, lastRender.key == key { return lastRender.image }
+
         let content = HStack(spacing: 5) {
             Image(nsImage: icon)
             Text("\(runningCount)")
@@ -46,17 +80,17 @@ struct MenuBarLabel: View {
                 .monospacedDigit()
             Sparkline(values: cpu, maximum: cpuScale)
                 .stroke(.black, style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
-                .frame(width: 40, height: 14)
-            if let diskBytes {
+                .frame(width: sparklineSize.width, height: sparklineSize.height)
+            if let disk = key.disk {
                 // Two short lines, RAM over disk, to fit the menu bar's height.
                 Grid(alignment: .leading, horizontalSpacing: 3, verticalSpacing: 0) {
                     GridRow {
                         Text("RAM").font(.system(size: 7, weight: .semibold)).opacity(0.6)
-                        Text(StatsFormat.bytes(memoryBytes))
+                        Text(key.memory)
                     }
                     GridRow {
                         Text("DISK").font(.system(size: 7, weight: .semibold)).opacity(0.6)
-                        Text(StatsFormat.diskBytes(diskBytes))
+                        Text(disk)
                     }
                 }
                 .font(.system(size: 9, weight: .medium))
@@ -65,7 +99,7 @@ struct MenuBarLabel: View {
                 Text("RAM")
                     .font(.system(size: 9, weight: .medium))
                     .opacity(0.6)
-                Text(StatsFormat.bytes(memoryBytes))
+                Text(key.memory)
                     .font(.system(size: 12, weight: .medium))
                     .monospacedDigit()
             }
@@ -74,11 +108,13 @@ struct MenuBarLabel: View {
         .frame(height: 22)
 
         let renderer = ImageRenderer(content: content)
-        renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
-        let image = renderer.nsImage ?? icon
+        renderer.scale = key.scale
+        // The icon is shared: describe a copy of it, not the icon itself.
+        let image = renderer.nsImage ?? (icon.copy() as? NSImage) ?? NSImage()
         image.isTemplate = true
-        image.accessibilityDescription = "\(runningCount) running, \(StatsFormat.bytes(memoryBytes)) memory"
-            + (diskBytes.map { ", \(StatsFormat.diskBytes($0)) disk" } ?? "")
+        image.accessibilityDescription = "\(runningCount) running, \(key.memory) memory"
+            + (key.disk.map { ", \($0) disk" } ?? "")
+        lastRender = (key, image)
         return image
     }
 }

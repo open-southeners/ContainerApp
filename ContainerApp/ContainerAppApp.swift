@@ -11,9 +11,13 @@ struct ContainerAppApp: App {
     /// Compose files, Dockerfiles and folders dropped on the Dock icon, opened from
     /// Finder or sent with its right-click services.
     private let fileReceiver: FileReceiver
+    /// Tells the live poll when a window or the popover comes on screen.
+    private let surfaceWatcher: SurfaceWatcher
 
     init() {
         let model: ContainersViewModel
+        let surfaceWatcher = SurfaceWatcher()
+        self.surfaceWatcher = surfaceWatcher
         #if DEBUG
         // `CONTAINER_APP_DEMO=1` runs a debug build on the mock runtime's canned
         // containers and images, e.g. for screenshots that show no real names.
@@ -60,6 +64,9 @@ struct ContainerAppApp: App {
             model.checksImageUpdatesInBackground = true
             // Demo names stay out of Spotlight.
             model.indexesContainersInSpotlight = !demo
+            // With only the menu bar readout on screen, the poll slows down.
+            model.isShowingSurface = { SurfaceWatcher.isShowing }
+            surfaceWatcher.start { [weak model] in model?.surfacesChanged() }
             model.startLivePolling()
             // Missing tools open the setup window; updates are offered once per app version.
             if !demo {
