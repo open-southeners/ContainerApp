@@ -101,7 +101,8 @@ extension ContainerAPIRuntime {
             // Pulling is the only step that may be cancelled: nothing is changed yet.
             if pullFirst, ImageUpdates.isCheckable(reference: reference) {
                 phase(.pulling)
-                let platform = try DefaultPlatform.resolve(platform: nil, os: nil, arch: nil)
+                // Only the platform this container runs, not every one the image offers.
+                let platform = original.platform
                 let tracker = ProgressTracker(progress)
                 await tracker.send([.description("Fetching image")])
                 let pulled = try await ClientImage.pull(

@@ -670,13 +670,13 @@ final class ContainerAPIRuntime: ContainerRuntime {
         }
     }
 
-    /// Fetches and unpacks the image like `container image pull`: for every platform
-    /// unless `CONTAINER_DEFAULT_PLATFORM` names one.
+    /// Fetches and unpacks the image like `container image pull`, but only for the
+    /// default platform (`ImagePlatforms`), not every platform the image offers.
     func pullImage(reference: String, progress: @escaping ImageProgressHandler) async throws -> String {
         try await request(id: reference) {
             let config = try await systemConfig()
-            let platform = try DefaultPlatform.resolve(platform: nil, os: nil, arch: nil)
             let normalized = try ClientImage.normalizeReference(reference, containerSystemConfig: config)
+            let platform = try await Self.pullPlatform(for: normalized, config: config)
             let tracker = ProgressTracker(progress)
             await tracker.send([.description("Fetching image")])
             let image = try await ClientImage.pull(
@@ -687,6 +687,29 @@ final class ContainerAPIRuntime: ContainerRuntime {
             try await image.unpack(platform: platform, progressUpdate: tracker.handler)
             return image.reference
         }
+    }
+
+    /// The platform to pull: the default one, unless the registry says the image
+    /// doesn't have it (`ImagePlatforms.pull`). `CONTAINER_DEFAULT_PLATFORM` always wins.
+    static func pullPlatform(for reference: String, config: ContainerSystemConfig) async throws -> Platform? {
+        if let fromEnvironment = try DefaultPlatform.fromEnvironment() { return fromEnvironment }
+        let preferred = try ImagePlatforms.preferred()
+        let available = try? await ClientImage.platforms(reference: reference, containerSystemConfig: config)
+        return ImagePlatforms.pull(available: available, preferred: preferred)
+    }
+
+    /// One platform for every image saved together: all of them when each image has
+    /// all its platforms stored, else the default one.
+    static func savePlatform(for references: [String], config: ContainerSystemConfig) async throws -> Platform? {
+        if let fromEnvironment = try DefaultPlatform.fromEnvironment() { return fromEnvironment }
+        var platforms: [Platform?] = []
+        for reference in references {
+            let image = try await ClientImage.get(reference: reference, containerSystemConfig: config)
+            platforms.append(try await image.transferPlatform())
+        }
+        if platforms.allSatisfy({ $0 == nil }) { return nil }
+        if platforms.count == 1 { return platforms[0] }
+        return try ImagePlatforms.preferred()
     }
 
     /// Gives the image another name, like `container image tag`.
@@ -703,8 +726,8 @@ final class ContainerAPIRuntime: ContainerRuntime {
     func pushImage(reference: String, progress: @escaping ImageProgressHandler) async throws {
         try await request(id: reference) {
             let config = try await systemConfig()
-            let platform = try DefaultPlatform.resolve(platform: nil, os: nil, arch: nil)
             let image = try await ClientImage.get(reference: reference, containerSystemConfig: config)
+            let platform = try await image.transferPlatform()
             let tracker = ProgressTracker(progress)
             await tracker.send([.description("Pushing image")])
             try await image.push(
@@ -718,7 +741,7 @@ final class ContainerAPIRuntime: ContainerRuntime {
     func saveImages(references: [String], to url: URL) async throws {
         try await request(id: references.first) {
             let config = try await systemConfig()
-            let platform = try DefaultPlatform.resolve(platform: nil, os: nil, arch: nil)
+            let platform = try await Self.savePlatform(for: references, config: config)
             // The apiserver writes the file itself: start from an empty one, as the CLI
             // does for its temporary file.
             let path = url.path(percentEncoded: false)

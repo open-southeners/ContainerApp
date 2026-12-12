@@ -214,8 +214,12 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   not) deletes its images one by one with `deleteImage(reference:)` instead.
 - **Image actions** — `pullImage`/`pushImage` (then `unpack`, as the CLI does), `tagImage`,
   `saveImages` (the output file must exist first) and `loadImages` mirror `container image
-  pull/tag/push/save/load` through `ClientImage`, with platform from `DefaultPlatform.resolve`
-  (nil = all, unless `CONTAINER_DEFAULT_PLATFORM` is set) and `RequestScheme.https`. Progress
+  pull/tag/push/save/load` through `ClientImage` with `RequestScheme.https`. Platforms come from `ImagePlatforms`, not
+  the CLI's default (nil = every platform, apple/container#83/#913): pulls take
+  `CONTAINER_DEFAULT_PLATFORM` or linux/host arch (an image without it: its only platform, else
+  all), recreate pulls the container's platform, and push/save name a platform unless every
+  platform in the image's index has its manifest stored, since sending one never fetched fails
+  with a missing-content error. container-compose (1.3.0+) already pulls `linux/arm64`. Progress
   comes from the `TerminalProgress` product's `ProgressUpdateEvent`s, mapped to the app's
   `ImageTransferProgress`; the view model runs one transfer at a time (`imageTransfer`, shown by
   `ImageTransferBanner`) and reports the result in `imageActionResult`.
