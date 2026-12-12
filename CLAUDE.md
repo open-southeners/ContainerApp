@@ -286,6 +286,12 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   start, inside a word, keywords; every query word must match), and
   `ContainersViewModel.perform(_:)` runs an action; Settings, Pull Image and Add Compose Project
   need the window and are handled by the view. ⌘1… follow `SidebarGroup` order.
+- **Menu bar** (`MenuBarCommands`, `ContainersViewModel+Menus.swift`) — File / Edit ▸ Delete /
+  View plus Container, Image, Compose and System menus. They act on `menuContainer`,
+  `menuImage`, … — the selection of the page being shown only — and open the dashboard
+  first. Sheets and delete confirmations the menus can open live on the view model
+  (`pruneRequest`, `isPullSheetPresented`, `imageToDelete`, `projectToRemove`, …), not in
+  the views' `@State`; put new ones there too.
 - **Container Shortcuts and Spotlight** (`Intents/ContainerIntents.swift`) — `ContainerEntity`
   (`IndexedEntity`, name + image) with an `EntityStringQuery` over the model; Start/Stop share
   `StartContainerIntent.outcome`, and `OpenContainerIntent` is the entity's `OpenIntent`.

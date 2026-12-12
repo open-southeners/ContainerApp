@@ -273,6 +273,22 @@ final class ContainersViewModel {
     var systemLogError: String?
     var isLoadingSystemLogs = false
 
+    // MARK: Sheets and confirmations
+    // Kept here rather than in the views so the menu bar can open them too.
+
+    /// The prune whose confirmation sheet is showing.
+    var pruneRequest: PruneKind?
+    var isPullSheetPresented = false
+    var isNewVolumeSheetPresented = false
+    var isNewNetworkSheetPresented = false
+    /// The image the Tag sheet is naming.
+    var imageToTag: ImageSummary?
+    /// The image, volume, network or Compose project waiting for its delete confirmation.
+    var imageToDelete: ImageSummary?
+    var volumeToDelete: VolumeSummary?
+    var networkToDelete: NetworkSummary?
+    var projectToRemove: ComposeProject?
+
     // MARK: Command palette and Spotlight
 
     var isCommandPalettePresented = false

@@ -4,15 +4,7 @@ import SwiftUI
 struct ContainersDashboardView: View {
     @Environment(ContainersViewModel.self) private var model
 
-    /// The prune whose confirmation sheet is showing.
-    @State private var pruneKind: PruneKind?
 
-    /// Whether the New Volume sheet is showing.
-    @State private var isCreatingVolume = false
-    /// Whether the New Network sheet is showing.
-    @State private var isCreatingNetwork = false
-    /// Whether the Pull Image sheet is showing.
-    @State private var isPullingImage = false
 
     /// What the toolbar's Prune button prunes in the current section; `nil` hides it.
     /// Compose has no prune of its own (projects are removed inside
@@ -52,7 +44,6 @@ struct ContainersDashboardView: View {
                     Label("Refresh", systemImage: "arrow.clockwise")
                 }
                 .disabled(model.isLoading)
-                .keyboardShortcut("r", modifiers: .command)
             }
 
             // Primary / trailing actions
@@ -63,12 +54,11 @@ struct ContainersDashboardView: View {
                     Label("Run Container", systemImage: "play.circle.fill")
                 }
                 .help("Create a container from an image and start it")
-                .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(model.systemStatus != .running && model.containerLaunch == nil)
 
                 if model.sidebarSelection == .images {
                     Button {
-                        isPullingImage = true
+                        model.isPullSheetPresented = true
                     } label: {
                         Label("Pull Image", systemImage: "arrow.down.circle")
                     }
@@ -112,7 +102,7 @@ struct ContainersDashboardView: View {
 
                 if model.sidebarSelection == .volumes {
                     Button {
-                        isCreatingVolume = true
+                        model.isNewVolumeSheetPresented = true
                     } label: {
                         Label("New Volume", systemImage: "plus")
                     }
@@ -121,7 +111,7 @@ struct ContainersDashboardView: View {
 
                 if model.sidebarSelection == .networks {
                     Button {
-                        isCreatingNetwork = true
+                        model.isNewNetworkSheetPresented = true
                     } label: {
                         Label("New Network", systemImage: "plus")
                     }
@@ -131,14 +121,14 @@ struct ContainersDashboardView: View {
                 if sectionPruneKind == .danglingImages {
                     // Images offer two prunes, like `container image prune [--all]`.
                     Menu {
-                        Button("Dangling Images…") { pruneKind = .danglingImages }
-                        Button("All Unused Images…") { pruneKind = .unusedImages }
+                        Button("Dangling Images…") { model.pruneRequest = .danglingImages }
+                        Button("All Unused Images…") { model.pruneRequest = .unusedImages }
                     } label: {
                         Label(pruneButtonTitle, systemImage: "trash.slash")
                     }
                 } else if let kind = sectionPruneKind {
                     Button {
-                        pruneKind = kind
+                        model.pruneRequest = kind
                     } label: {
                         Label(pruneButtonTitle, systemImage: "trash.slash")
                     }
@@ -146,13 +136,13 @@ struct ContainersDashboardView: View {
             }
         }
         .fileDropTarget()
-        .sheet(item: $pruneKind) { kind in
+        .sheet(item: $model.pruneRequest) { kind in
             PruneSheet(kind: kind)
         }
-        .sheet(isPresented: $isCreatingVolume) {
+        .sheet(isPresented: $model.isNewVolumeSheetPresented) {
             NewVolumeSheet()
         }
-        .sheet(isPresented: $isCreatingNetwork) {
+        .sheet(isPresented: $model.isNewNetworkSheetPresented) {
             NewNetworkSheet()
         }
         .sheet(isPresented: $model.isBuildSheetPresented) {
@@ -161,11 +151,11 @@ struct ContainersDashboardView: View {
         .sheet(isPresented: $model.isRunSheetPresented) {
             RunContainerSheet()
         }
-        .sheet(isPresented: $isPullingImage) {
+        .sheet(isPresented: $model.isPullSheetPresented) {
             PullImageSheet()
         }
         .sheet(isPresented: $model.isCommandPalettePresented) {
-            CommandPaletteView { isPullingImage = true }
+            CommandPaletteView { model.isPullSheetPresented = true }
         }
         .sheet(item: $model.containerToRecreate) { container in
             RecreateContainerSheet(

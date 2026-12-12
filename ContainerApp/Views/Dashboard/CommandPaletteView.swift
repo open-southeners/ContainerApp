@@ -124,8 +124,8 @@ private struct PaletteRow: View {
     }
 }
 
-/// The Go menu: the command palette and keyboard shortcuts for each page and for the
-/// container panel's tabs. Opens the dashboard first when it's closed.
+/// The Go menu: the command palette and a keyboard shortcut for each page (the container
+/// panel's tabs are in View, `MenuBarCommands`). Opens the dashboard first when it's closed.
 struct GoCommands: Commands {
     let model: ContainersViewModel
     @Environment(\.openWindow) private var openWindow
@@ -148,18 +148,6 @@ struct GoCommands: Commands {
                 .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
             }
 
-            Divider()
-
-            ForEach(Array(ContainerDetailTab.allCases.enumerated()), id: \.element) { index, tab in
-                Button("Container \(tab.displayName)") {
-                    showDashboard()
-                    if ![.all, .running, .stopped].contains(model.sidebarSelection) {
-                        model.sidebarSelection = .all
-                    }
-                    model.detailTab = tab
-                }
-                .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: [.command, .option])
-            }
         }
     }
 

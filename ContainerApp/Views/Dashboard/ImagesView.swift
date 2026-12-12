@@ -8,9 +8,7 @@ struct ImagesView: View {
     @Environment(ContainersViewModel.self) private var model
 
     /// The image currently pending a delete confirmation.
-    @State private var imageToDelete: ImageSummary?
     /// The image the Tag sheet is naming.
-    @State private var imageToTag: ImageSummary?
 
     var body: some View {
         @Bindable var model = model
@@ -126,7 +124,7 @@ struct ImagesView: View {
                                 Button("Edit Build…") { model.editBuild(of: image) }
                                     .disabled(model.imageBuild?.isRunning == true)
                             }
-                            Button("Tag…") { imageToTag = image }
+                            Button("Tag…") { model.imageToTag = image }
                             if model.updateOutcome(for: image) == .updateAvailable {
                                 Button("Pull Update") { Task { await model.pullUpdate(for: image) } }
                                     .disabled(model.imageTransfer != nil)
@@ -139,7 +137,7 @@ struct ImagesView: View {
                             Divider()
 
                             Button("Delete…", role: .destructive) {
-                                imageToDelete = image
+                                model.imageToDelete = image
                             }
                         }
                     } primaryAction: { ids in
@@ -154,7 +152,7 @@ struct ImagesView: View {
             // MARK: Bottom pane — detail panel or hint
             Group {
                 if let selected = model.selectedImage {
-                    ImageDetailPanel(image: selected, onTag: { imageToTag = selected }) { imageToDelete = selected }
+                    ImageDetailPanel(image: selected, onTag: { model.imageToTag = selected }) { model.imageToDelete = selected }
                 } else {
                     ContentUnavailableView(
                         "No Image Selected",
@@ -167,18 +165,18 @@ struct ImagesView: View {
         }
         .frame(width: geometry.size.width, height: geometry.size.height)
         } // GeometryReader
-        .sheet(item: $imageToTag) { image in
+        .sheet(item: Binding(get: { model.imageToTag }, set: { model.imageToTag = $0 })) { image in
             TagImageSheet(image: image)
         }
         .confirmationDialog(deleteDialogTitle, isPresented: isShowingDeleteConfirmation, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
-                if let image = imageToDelete {
+                if let image = model.imageToDelete {
                     Task { await model.deleteImage(image) }
                 }
-                imageToDelete = nil
+                model.imageToDelete = nil
             }
             Button("Cancel", role: .cancel) {
-                imageToDelete = nil
+                model.imageToDelete = nil
             }
         } message: {
             Text(deleteDialogMessage)
@@ -189,18 +187,18 @@ struct ImagesView: View {
 
     private var isShowingDeleteConfirmation: Binding<Bool> {
         Binding(
-            get: { imageToDelete != nil },
-            set: { if !$0 { imageToDelete = nil } }
+            get: { model.imageToDelete != nil },
+            set: { if !$0 { model.imageToDelete = nil } }
         )
     }
 
     private var deleteDialogTitle: String {
-        guard let image = imageToDelete else { return "Delete Image?" }
+        guard let image = model.imageToDelete else { return "Delete Image?" }
         return "Delete \"\(image.displayName)\"?"
     }
 
     private var deleteDialogMessage: String {
-        guard let image = imageToDelete else { return "" }
+        guard let image = model.imageToDelete else { return "" }
         if image.isInUse {
             return "\(image.displayName) is used by a container. Deleting it may break that container."
         }

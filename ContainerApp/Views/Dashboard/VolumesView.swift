@@ -7,7 +7,6 @@ struct VolumesView: View {
     @Environment(ContainersViewModel.self) private var model
 
     /// The volume pending a delete confirmation.
-    @State private var volumeToDelete: VolumeSummary?
 
     var body: some View {
         @Bindable var model = model
@@ -40,7 +39,7 @@ struct VolumesView: View {
 
             Group {
                 if let selected = model.selectedVolume {
-                    VolumeDetailPanel(volume: selected) { volumeToDelete = selected }
+                    VolumeDetailPanel(volume: selected) { model.volumeToDelete = selected }
                 } else {
                     ContentUnavailableView(
                         "No Volume Selected",
@@ -54,17 +53,17 @@ struct VolumesView: View {
         .frame(width: geometry.size.width, height: geometry.size.height)
         }
         .confirmationDialog(
-            "Delete \"\(volumeToDelete?.name ?? "")\"?",
-            isPresented: Binding(get: { volumeToDelete != nil }, set: { if !$0 { volumeToDelete = nil } }),
+            "Delete \"\(model.volumeToDelete?.name ?? "")\"?",
+            isPresented: Binding(get: { model.volumeToDelete != nil }, set: { if !$0 { model.volumeToDelete = nil } }),
             titleVisibility: .visible
         ) {
             Button("Delete", role: .destructive) {
-                if let volume = volumeToDelete {
+                if let volume = model.volumeToDelete {
                     Task { await model.deleteVolume(volume) }
                 }
-                volumeToDelete = nil
+                model.volumeToDelete = nil
             }
-            Button("Cancel", role: .cancel) { volumeToDelete = nil }
+            Button("Cancel", role: .cancel) { model.volumeToDelete = nil }
         } message: {
             Text("The volume and everything stored in it are deleted for good.")
         }
@@ -113,7 +112,7 @@ struct VolumesView: View {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: volume.source)])
                 }
                 Divider()
-                Button("Delete…", role: .destructive) { volumeToDelete = volume }
+                Button("Delete…", role: .destructive) { model.volumeToDelete = volume }
                     .disabled(volume.isInUse)
             }
         } primaryAction: { names in

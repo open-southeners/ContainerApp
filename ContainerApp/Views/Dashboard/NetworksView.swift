@@ -7,7 +7,6 @@ struct NetworksView: View {
     @Environment(ContainersViewModel.self) private var model
 
     /// The network pending a delete confirmation.
-    @State private var networkToDelete: NetworkSummary?
 
     var body: some View {
         // GeometryReader for the same VSplitView sizing reason as ImagesView.
@@ -39,7 +38,7 @@ struct NetworksView: View {
 
             Group {
                 if let selected = model.selectedNetwork {
-                    NetworkDetailPanel(network: selected) { networkToDelete = selected }
+                    NetworkDetailPanel(network: selected) { model.networkToDelete = selected }
                 } else {
                     ContentUnavailableView(
                         "No Network Selected",
@@ -53,17 +52,17 @@ struct NetworksView: View {
         .frame(width: geometry.size.width, height: geometry.size.height)
         }
         .confirmationDialog(
-            "Delete \"\(networkToDelete?.name ?? "")\"?",
-            isPresented: Binding(get: { networkToDelete != nil }, set: { if !$0 { networkToDelete = nil } }),
+            "Delete \"\(model.networkToDelete?.name ?? "")\"?",
+            isPresented: Binding(get: { model.networkToDelete != nil }, set: { if !$0 { model.networkToDelete = nil } }),
             titleVisibility: .visible
         ) {
             Button("Delete", role: .destructive) {
-                if let network = networkToDelete {
+                if let network = model.networkToDelete {
                     Task { await model.deleteNetwork(network) }
                 }
-                networkToDelete = nil
+                model.networkToDelete = nil
             }
-            Button("Cancel", role: .cancel) { networkToDelete = nil }
+            Button("Cancel", role: .cancel) { model.networkToDelete = nil }
         } message: {
             Text("Containers can no longer be attached to it.")
         }
@@ -114,7 +113,7 @@ struct NetworksView: View {
             if let name = names.first, let network = model.networks.first(where: { $0.name == name }) {
                 Button("Copy Subnet") { copy(network.ipv4Subnet) }
                 Divider()
-                Button("Delete…", role: .destructive) { networkToDelete = network }
+                Button("Delete…", role: .destructive) { model.networkToDelete = network }
                     .disabled(network.isBuiltin || network.isInUse)
             }
         } primaryAction: { names in

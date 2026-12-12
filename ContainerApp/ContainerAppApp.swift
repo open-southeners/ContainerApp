@@ -112,6 +112,7 @@ struct ContainerAppApp: App {
                 Button("Find") { model.requestSearchFocus() }
                     .keyboardShortcut("f")
             }
+            MenuBarCommands(model: model)
             GoCommands(model: model)
         }
 

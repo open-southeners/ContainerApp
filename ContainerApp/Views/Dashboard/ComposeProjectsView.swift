@@ -10,7 +10,6 @@ struct ComposeProjectsView: View {
     @Environment(\.openSettings) private var openSettings
 
     /// The project currently pending a remove confirmation.
-    @State private var projectToRemove: ComposeProject?
 
     var body: some View {
         @Bindable var model = model
@@ -162,7 +161,7 @@ struct ComposeProjectsView: View {
                             Divider()
 
                             Button("Remove from List…", role: .destructive) {
-                                projectToRemove = project
+                                model.projectToRemove = project
                             }
                         }
                     } primaryAction: { ids in
@@ -191,13 +190,13 @@ struct ComposeProjectsView: View {
         } // GeometryReader
         .confirmationDialog(removeDialogTitle, isPresented: isShowingRemoveConfirmation, titleVisibility: .visible) {
             Button("Remove from List", role: .destructive) {
-                if let project = projectToRemove {
+                if let project = model.projectToRemove {
                     model.removeComposeProject(project)
                 }
-                projectToRemove = nil
+                model.projectToRemove = nil
             }
             Button("Cancel", role: .cancel) {
-                projectToRemove = nil
+                model.projectToRemove = nil
             }
         } message: {
             Text("Removes the project from this list only. Containers and files are not touched.")
@@ -257,13 +256,13 @@ struct ComposeProjectsView: View {
 
     private var isShowingRemoveConfirmation: Binding<Bool> {
         Binding(
-            get: { projectToRemove != nil },
-            set: { if !$0 { projectToRemove = nil } }
+            get: { model.projectToRemove != nil },
+            set: { if !$0 { model.projectToRemove = nil } }
         )
     }
 
     private var removeDialogTitle: String {
-        guard let project = projectToRemove else { return "Remove Project?" }
+        guard let project = model.projectToRemove else { return "Remove Project?" }
         return "Remove \"\(project.displayName)\"?"
     }
 }
