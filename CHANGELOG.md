@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Prune other platforms**: the image prunes (Dangling Images…, All Unused Images…) and Settings → Storage → Prune Everything now also list, per image, the unpacked copies of platforms this Mac doesn't run, such as `linux/amd64` or `linux/s390x` copies left by earlier multi-platform pulls, with the space each takes, and remove them while keeping the image. Platforms a container runs are left alone, and a removed platform is unpacked again if you ever run it. The downloaded layers of those platforms stay until the image is deleted. When a prune lists more than one kind of item, each kind gets a checkbox to keep it.
 
+- **Image suggestions while typing**: the Image field in Run Container and Pull Image suggests images on this Mac that match, then Docker Hub repositories (official images first, with their descriptions), and once you type `:` after a name, that repository's tags, newest first. Choosing one in Run Container also names the container after it, as picking from the menu does. What you type is sent to Docker Hub's public search after a short pause; references to other registries (`ghcr.io/…`, `localhost:5000/…`) are only matched against images on this Mac.
+
 ### Changed
 
 - The **volume and network details** panels now look like the image and container panels: In Use and Built-in badges in the header, and details in grouped sections. Click a value to copy it (name, subnet, gateway), show a volume's disk image in Finder, or jump to a container that uses it.

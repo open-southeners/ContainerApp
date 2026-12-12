@@ -121,6 +121,9 @@ struct RunContainerSheet: View {
                     TextField("Image", text: $model.runDraft.image, prompt: Text("nginx:latest"))
                         .labelsHidden()
                         .onSubmit(run)
+                        .imageReferenceSuggestions(text: $model.runDraft.image, local: localImages) { previous, chosen in
+                            followImageWithName(from: previous, to: chosen)
+                        }
                     if !localImages.isEmpty {
                         Menu {
                             ForEach(localImages, id: \.self) { reference in
@@ -389,9 +392,14 @@ struct RunContainerSheet: View {
     }
 
     private func pickImage(_ reference: String) {
-        let previousSuggestion = ContainerRunDraft.suggestedName(for: model.runDraft.image)
+        let previous = model.runDraft.image
         model.runDraft.image = reference
-        // Follow the image with the name unless the user typed one of their own.
+        followImageWithName(from: previous, to: reference)
+    }
+
+    /// Names the container after a chosen image, unless the user typed a name of their own.
+    private func followImageWithName(from previous: String, to reference: String) {
+        let previousSuggestion = ContainerRunDraft.suggestedName(for: previous)
         if model.runDraft.name.isEmpty || model.runDraft.name == previousSuggestion {
             let suggested = ContainerRunDraft.suggestedName(for: reference)
             model.runDraft.name = existingNames.contains(suggested) ? "" : suggested

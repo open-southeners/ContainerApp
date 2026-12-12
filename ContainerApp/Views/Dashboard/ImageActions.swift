@@ -21,6 +21,7 @@ struct PullImageSheet: View {
             TextField("Image", text: $reference, prompt: Text("e.g. nginx:latest"))
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(pull)
+                .imageReferenceSuggestions(text: $reference, local: localImages)
             Text(trimmed.isEmpty || isValid
                  ? "A name on Docker Hub, or a full reference such as ghcr.io/owner/app:1.0. Without a tag, latest is pulled."
                  : "An image reference has no spaces and doesn't start with “-”.")
@@ -38,6 +39,11 @@ struct PullImageSheet: View {
         }
         .padding(20)
         .frame(width: 380)
+    }
+
+    /// Images on this Mac, to pull again for a newer version.
+    private var localImages: [String] {
+        Array(Set(model.images.map { ContainersViewModel.shortReference($0.reference) })).sorted()
     }
 
     private func pull() {
