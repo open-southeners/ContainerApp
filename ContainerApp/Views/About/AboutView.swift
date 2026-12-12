@@ -63,20 +63,10 @@ struct AboutView: View {
                                  help: "container-compose")
                 }
             }
-            if let client = linked.containerClient {
-                Text(builtWithText(client: client, containerization: linked.containerization))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 36)
         .padding(.vertical, 26)
-    }
-
-    private func builtWithText(client: String, containerization: String?) -> String {
-        let containerizationPart = containerization.map { " and containerization \($0)" } ?? ""
-        return "This app talks to the container services with the container \(client) client\(containerizationPart)."
     }
 
     // MARK: Footer
@@ -99,12 +89,6 @@ struct AboutView: View {
                 .help("Copies every version as text, for a bug report")
             }
             .buttonStyle(.link)
-
-            if let copyright = AboutInfo.copyright {
-                Text(copyright)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 18)
@@ -234,24 +218,28 @@ private struct ComponentRow: View {
     let help: String
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: symbol)
                 .font(.title3)
                 .foregroundStyle(.secondary)
                 .frame(width: 26)
-            Text(name + ":")
-            switch value {
-            case .loading:
-                ProgressView().controlSize(.small)
-            case .version(let version):
-                Text(version)
-                    .monospacedDigit()
-                    .textSelection(.enabled)
-            case .unavailable(let reason):
-                Text(reason).foregroundStyle(.tertiary)
+            Text(name)
+                .font(.title3)
+            Group {
+                switch value {
+                case .loading:
+                    ProgressView().controlSize(.small)
+                case .version(let version):
+                    Text(version)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                case .unavailable(let reason):
+                    Text(reason).foregroundStyle(.tertiary)
+                }
             }
+            .font(.body)
         }
-        .font(.title3)
         .frame(minWidth: 230, alignment: .leading)
         .help(help)
         .accessibilityElement(children: .combine)
@@ -276,10 +264,6 @@ enum AboutInfo {
 
     static var releaseNotesURL: URL {
         repositoryURL.appending(path: "releases/tag/\(version)")
-    }
-
-    static var copyright: String? {
-        Bundle.main.object(forInfoDictionaryKey: "NSHumanReadableCopyright") as? String
     }
 
     static var noticesURL: URL? {

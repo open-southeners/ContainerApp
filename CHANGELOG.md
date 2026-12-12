@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The **volume and network details** panels now look like the image and container panels: In Use and Built-in badges in the header, and details in grouped sections. Click a value to copy it (name, subnet, gateway), show a volume's disk image in Finder, or jump to a container that uses it.
 - **Add Project** on the Compose page is now a **+** button in the toolbar, like New Volume and New Network on their pages, instead of a button under the project list.
 - **Pulls fetch only this Mac's platform.** Pull, Pull Update and Recreate now download and unpack just the `linux/arm64` version of an image (or the container's own platform), like Docker, instead of every platform it's published for: a multi-platform image such as `redis` took around 900 MB unpacked for eight platforms, of which this Mac runs one. An image published only for another platform (amd64-only, say) is fetched for that one, and `CONTAINER_DEFAULT_PLATFORM` still picks the platform when set. Push and Save send every platform that's on this Mac. Images pulled before keep their other platforms until you prune them (below) or delete and pull the image again.
+- The **About** window is quieter: component versions are in smaller grey type without colons, and the line about the linked client and the copyright notice are gone.
+- The image panel's header no longer repeats the tag as a badge: it's already in the reference under the name.
 
 ### Fixed
 

@@ -54,10 +54,6 @@ struct ImageDetailPanel: View {
                 .truncationMode(.middle)
                 .layoutPriority(1)
 
-                if let tag = image.tag {
-                    DetailBadge(title: tag, color: .blue)
-                }
-
                 if image.isInUse {
                     DetailBadge(title: "In Use", systemImage: "checkmark.circle.fill", color: .green)
                 }
