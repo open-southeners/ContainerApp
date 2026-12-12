@@ -370,16 +370,19 @@ final class ContainerAPIRuntime: ContainerRuntime {
             case .unusedNetworks:
                 return PrunePreview(kind: kind, candidates: try await networkCandidates(deleting: []))
             case .danglingImages:
-                return PrunePreview(kind: kind, candidates: try await danglingImageCandidates())
+                let images = try await danglingImageCandidates()
+                return PrunePreview(kind: kind, candidates: images + (try await platformCandidates(keeping: images)))
             case .unusedImages:
-                return PrunePreview(kind: kind, candidates: try await unusedImageCandidates())
+                let images = try await unusedImageCandidates()
+                return PrunePreview(kind: kind, candidates: images + (try await platformCandidates(keeping: images)))
             case .everything:
                 let containers = try await stoppedContainerCandidates()
                 let deleting = Set(containers.map(\.id))
                 let volumes = try await volumeCandidates(deleting: deleting)
                 let networks = try await networkCandidates(deleting: deleting)
                 let images = try await danglingImageCandidates()
-                return PrunePreview(kind: kind, candidates: containers + volumes + networks + images)
+                let platforms = try await platformCandidates(keeping: images)
+                return PrunePreview(kind: kind, candidates: containers + volumes + networks + images + platforms)
             }
         }
     }
@@ -449,6 +452,45 @@ final class ContainerAPIRuntime: ContainerRuntime {
             candidates.append(PruneCandidate(
                 id: summary.reference, category: .images, name: summary.displayName,
                 detail: summary.digestShort, sizeBytes: summary.sizeBytes
+            ))
+        }
+        return candidates
+    }
+
+    /// Unpacked copies of image platforms this Mac doesn't run (`ImagePlatforms.preferred`)
+    /// and no container uses, measured on disk, for every image the prune keeps
+    /// (`deletedImages` go whole). The downloaded layers stay: the image's index still
+    /// names them, so the blob cleanup keeps them.
+    private func platformCandidates(keeping deletedImages: [PruneCandidate]) async throws -> [PruneCandidate] {
+        let config = try await systemConfig()
+        let health = try await ClientHealthCheck.ping(timeout: .seconds(10))
+        let snapshots = health.appRoot.appending(path: "snapshots", directoryHint: .isDirectory)
+        let preferred = try ImagePlatforms.preferred()
+        let deleting = Set(deletedImages.map(\.id))
+        var running: [String: [Platform]] = [:]
+        for container in try await client.list() {
+            running[container.configuration.image.reference, default: []].append(container.configuration.platform)
+        }
+        var candidates: [PruneCandidate] = []
+        for image in try await userImages(config) where !deleting.contains(image.reference) {
+            guard let index = try? await image.index() else { continue }
+            var platforms: [String] = []
+            var bytes: Int64 = 0
+            for manifest in index.manifests {
+                guard let platform = manifest.platform, platform.architecture != "unknown", platform != preferred,
+                      !(running[image.reference] ?? []).contains(platform),
+                      let hex = manifest.digest.split(separator: ":").last
+                else { continue }
+                let folder = snapshots.appending(path: String(hex), directoryHint: .isDirectory)
+                guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) else { continue }
+                platforms.append(platform.description)
+                bytes += Int64(clamping: FileManager.default.allocatedSize(of: folder))
+            }
+            guard !platforms.isEmpty else { continue }
+            let summary = try await image.toImageResource(containerSystemConfig: config).toImageSummary()
+            candidates.append(PruneCandidate(
+                id: summary.reference, category: .platforms, name: summary.displayName,
+                detail: platforms.joined(separator: ", "), sizeBytes: bytes, platforms: platforms
             ))
         }
         return candidates
@@ -710,6 +752,16 @@ final class ContainerAPIRuntime: ContainerRuntime {
         if platforms.allSatisfy({ $0 == nil }) { return nil }
         if platforms.count == 1 { return platforms[0] }
         return try ImagePlatforms.preferred()
+    }
+
+    func removeImagePlatforms(reference: String, platforms: [String]) async throws {
+        try await request(id: reference) {
+            let config = try await systemConfig()
+            let image = try await ClientImage.get(reference: reference, containerSystemConfig: config)
+            for platform in platforms {
+                try await image.deleteSnapshot(platform: try Platform(from: platform))
+            }
+        }
     }
 
     /// Gives the image another name, like `container image tag`.

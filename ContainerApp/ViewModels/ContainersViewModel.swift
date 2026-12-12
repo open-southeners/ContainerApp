@@ -1592,8 +1592,8 @@ final class ContainersViewModel {
     /// Stopped containers go first, one by one, so only what the user confirmed goes:
     /// one started since the preview fails to delete and is reported, one already gone
     /// is skipped.  Volumes follow, skipping any whose containers weren't all deleted.
-    /// Dangling images go last through `pruneImages()`, which reports the space it
-    /// actually reclaimed.
+    /// Dangling images go through `pruneImages()`, which reports the space it
+    /// actually reclaimed; then the other platforms' unpacked copies of images that stay.
     func prune(_ preview: PrunePreview) async {
         completionNotifier?.prepare()
         var result = PruneResult()
@@ -1658,6 +1658,13 @@ final class ContainersViewModel {
                     throw error
                 } catch {
                     failed.append("dangling images")
+                }
+            }
+            for candidate in preview.candidates(in: .platforms) {
+                if try await attempt(candidate, {
+                    try await runtime.removeImagePlatforms(reference: candidate.id, platforms: candidate.platforms)
+                }) {
+                    result.platformImages += 1
                 }
             }
         } catch {

@@ -23,7 +23,8 @@ protocol ContainerRuntime: Sendable {
     /// What a prune of `kind` would delete, with the disk space each item holds.
     /// Stopped containers and volumes are deleted one by one from this list
     /// (`delete(id:)`, `deleteVolume(name:)`), so the user confirms exactly what goes;
-    /// dangling images go through `pruneImages()`.
+    /// dangling images go through `pruneImages()`, other platforms through
+    /// `removeImagePlatforms(reference:platforms:)`.
     func prunePreview(_ kind: PruneKind) async throws -> PrunePreview
     func startSystem() async throws
     func stopSystem() async throws
@@ -63,6 +64,9 @@ protocol ContainerRuntime: Sendable {
     func deleteImage(reference: String) async throws
     /// `container image prune` — removes dangling images and returns the bytes reclaimed.
     func pruneImages() async throws -> Int64
+    /// Deletes the unpacked copies of the image's `platforms` (e.g. `linux/amd64`),
+    /// keeping the image; a platform is unpacked again when something runs it.
+    func removeImagePlatforms(reference: String, platforms: [String]) async throws
     /// `container image pull <reference>`: fetches the image and unpacks it, reporting
     /// progress. Returns the full reference it was stored under.
     func pullImage(reference: String, progress: @escaping ImageProgressHandler) async throws -> String

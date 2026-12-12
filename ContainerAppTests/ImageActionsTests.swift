@@ -167,7 +167,7 @@ struct ImageActionsViewModelTests {
         let used = Set(model.containers.compactMap(\.imageReference))
         let preview = try await model.prunePreview(.unusedImages)
         #expect(!preview.candidates.isEmpty)
-        #expect(preview.candidates.allSatisfy { !used.contains($0.id) })
+        #expect(preview.candidates(in: .images).allSatisfy { !used.contains($0.id) })
 
         await model.prune(preview)
         #expect(model.images.allSatisfy { used.contains($0.reference) })

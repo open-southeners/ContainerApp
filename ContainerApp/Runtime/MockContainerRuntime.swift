@@ -18,6 +18,12 @@ actor MockStore {
     ]
     var settings: ContainerSystemSettings = .mock
     var builder: BuilderStatus? = MockContainerRuntime.seedBuilder
+    /// Unpacked copies of other platforms, by image reference (see `prunePreview`).
+    var otherPlatforms: [String: [String]] = [
+        "docker.io/library/redis:7": ["linux/amd64", "linux/arm/v7", "linux/s390x"],
+    ]
+
+    func removePlatforms(of reference: String) { otherPlatforms[reference] = nil }
 
     func setBuilder(_ builder: BuilderStatus?) { self.builder = builder }
 
@@ -830,6 +836,16 @@ final class MockContainerRuntime: ContainerRuntime {
                     detail: $0.digestShort, sizeBytes: $0.sizeBytes
                 )
             }
+        let images = await store.listImages()
+        let platformCandidates = await store.otherPlatforms.sorted { $0.key < $1.key }.compactMap { reference, platforms in
+            images.first { $0.reference == reference }.map {
+                PruneCandidate(
+                    id: reference, category: .platforms, name: $0.displayName,
+                    detail: platforms.joined(separator: ", "), sizeBytes: Int64(platforms.count) * 96_468_992,
+                    platforms: platforms
+                )
+            }
+        }
         switch kind {
         case .stoppedContainers:
             return PrunePreview(kind: kind, candidates: containerCandidates)
@@ -838,7 +854,7 @@ final class MockContainerRuntime: ContainerRuntime {
         case .unusedNetworks:
             return PrunePreview(kind: kind, candidates: await networkCandidates(deleting: []))
         case .danglingImages:
-            return PrunePreview(kind: kind, candidates: imageCandidates)
+            return PrunePreview(kind: kind, candidates: imageCandidates + platformCandidates)
         case .unusedImages:
             let unused = await store.listImages()
                 .filter { !containerRefs.contains($0.reference) }
@@ -848,12 +864,14 @@ final class MockContainerRuntime: ContainerRuntime {
                         detail: $0.digestShort, sizeBytes: $0.sizeBytes
                     )
                 }
-            return PrunePreview(kind: kind, candidates: unused)
+            let deleting = Set(unused.map(\.id))
+            return PrunePreview(kind: kind, candidates: unused + platformCandidates.filter { !deleting.contains($0.id) })
         case .everything:
             let deleting = Set(stopped.map(\.id))
             let volumes = await volumeCandidates(deleting: deleting)
             let networks = await networkCandidates(deleting: deleting)
-            return PrunePreview(kind: kind, candidates: containerCandidates + volumes + networks + imageCandidates)
+            return PrunePreview(
+                kind: kind, candidates: containerCandidates + volumes + networks + imageCandidates + platformCandidates)
         }
     }
 
@@ -1004,6 +1022,11 @@ final class MockContainerRuntime: ContainerRuntime {
     func deleteImage(reference: String) async throws {
         try await Task.sleep(for: .milliseconds(200))
         await store.deleteImage(reference: reference)
+    }
+
+    func removeImagePlatforms(reference: String, platforms: [String]) async throws {
+        try await Task.sleep(for: .milliseconds(200))
+        await store.removePlatforms(of: reference)
     }
 
     /// Removes only untagged images not referenced by any container and returns the

@@ -212,6 +212,13 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   `PruneResult` summary goes in `pruneSummary`, shown by `PruneSummaryBanner`. `.unusedImages`
   (`container image prune --all`: every image no container's `image.reference` names, tagged or
   not) deletes its images one by one with `deleteImage(reference:)` instead.
+  Image prunes and `.everything` also list `.platforms` candidates: per kept image, the unpacked
+  snapshots (`<appRoot>/snapshots/<manifest digest>`) of platforms other than
+  `ImagePlatforms.preferred` that no container runs, removed with `ClientImage.deleteSnapshot`
+  (`removeImagePlatforms`). Their blobs stay: the image index still references their manifests,
+  so `cleanUpOrphanedBlobs` keeps them. Containers clone snapshots copy-on-write, so removing one
+  never touches a container. `PruneSheet` groups with checkboxes whenever a preview has several
+  categories.
 - **Image actions** — `pullImage`/`pushImage` (then `unpack`, as the CLI does), `tagImage`,
   `saveImages` (the output file must exist first) and `loadImages` mirror `container image
   pull/tag/push/save/load` through `ClientImage` with `RequestScheme.https`. Platforms come from `ImagePlatforms`, not

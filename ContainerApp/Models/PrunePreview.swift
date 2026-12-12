@@ -25,6 +25,8 @@ enum PruneCategory: Int, Sendable, Hashable, CaseIterable, Comparable {
     case volumes
     case networks
     case images
+    /// Unpacked copies of the platforms of an image this Mac doesn't run; the image stays.
+    case platforms
 
     static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
 
@@ -34,6 +36,7 @@ enum PruneCategory: Int, Sendable, Hashable, CaseIterable, Comparable {
         case .volumes: "Unused volumes"
         case .networks: "Unused networks"
         case .images: "Dangling images"
+        case .platforms: "Other platforms"
         }
     }
 
@@ -43,16 +46,18 @@ enum PruneCategory: Int, Sendable, Hashable, CaseIterable, Comparable {
         case .volumes: "cylinder"
         case .networks: "point.3.connected.trianglepath.dotted"
         case .images: "square.stack.3d.up"
+        case .platforms: "cpu"
         }
     }
 
-    /// "1 container", "3 volumes".
+    /// "1 container", "3 volumes", "other platforms of 2 images".
     func count(_ value: Int) -> String {
+        if self == .platforms { return "other platforms of " + PruneCategory.images.count(value) }
         let noun = switch self {
         case .containers: "container"
         case .volumes: "volume"
         case .networks: "network"
-        case .images: "image"
+        case .images, .platforms: "image"
         }
         return value == 1 ? "1 \(noun)" : "\(value) \(noun)s"
     }
@@ -69,6 +74,8 @@ struct PruneCandidate: Identifiable, Hashable, Sendable {
     /// Bytes allocated on disk; `nil` when it couldn't be measured, and always for
     /// networks, which hold no disk space.
     let sizeBytes: Int64?
+    /// For `.platforms`: the platforms whose unpacked copies go, e.g. `linux/amd64`.
+    var platforms: [String] = []
     /// Containers that must be deleted first: a volume or network only stopped
     /// containers use is unused only once they're gone.
     var requires: Set<String> = []
@@ -116,14 +123,17 @@ struct PruneResult: Sendable, Hashable {
     var volumes = 0
     var networks = 0
     var images = 0
+    /// Images whose other platforms' unpacked copies were removed.
+    var platformImages = 0
     var freedBytes: Int64 = 0
 
-    var isEmpty: Bool { containers + volumes + networks + images == 0 }
+    var isEmpty: Bool { containers + volumes + networks + images + platformImages == 0 }
 
     /// e.g. "Deleted 2 containers, 1 volume and 1 image and freed 4.6 GB".
     var summary: String {
         let parts = [
             (PruneCategory.containers, containers), (.volumes, volumes), (.networks, networks), (.images, images),
+            (.platforms, platformImages),
         ].filter { $0.1 > 0 }.map { $0.0.count($0.1) }
         let list: String
         switch parts.count {
@@ -132,7 +142,7 @@ struct PruneResult: Sendable, Hashable {
         default: list = parts.dropLast().joined(separator: ", ") + " and " + parts.last!
         }
         // Networks hold no disk space: don't claim "freed 0 B" for them alone.
-        guard freedBytes > 0 || containers + volumes + images > 0 else { return "Deleted \(list)" }
+        guard freedBytes > 0 || containers + volumes + images + platformImages > 0 else { return "Deleted \(list)" }
         return "Deleted \(list) and freed \(DiskSizeFormat.bytes(freedBytes))"
     }
 }

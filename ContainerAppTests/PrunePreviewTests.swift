@@ -36,6 +36,8 @@ struct PrunePreviewTests {
                 .hasPrefix("Deleted 2 containers, 3 volumes and 1 image and freed "))
         #expect(PruneResult().isEmpty)
         #expect(PruneResult(networks: 1).summary == "Deleted 1 network")
+        #expect(PruneResult(images: 1, platformImages: 2, freedBytes: 1).summary
+                .hasPrefix("Deleted 1 image and other platforms of 2 images and freed "))
     }
 
     @Test("Unchecking containers also keeps the volumes only they use")
@@ -75,13 +77,30 @@ struct PrunePreviewTests {
     @MainActor
     func danglingImages() async throws {
         let vm = ContainersViewModel(runtime: MockContainerRuntime())
-        let preview = try await vm.prunePreview(.danglingImages)
+        let preview = try await vm.prunePreview(.danglingImages).including([.images])
         #expect(preview.candidates.map(\.name) == ["node"])
 
         await vm.prune(preview)
         #expect(!vm.images.contains { $0.displayName == "node" })
         #expect(vm.images.contains { $0.displayName == "ubuntu" })
         #expect(vm.pruneSummary == "Deleted 1 image and freed \(DiskSizeFormat.bytes(389_500_000))")
+    }
+
+    @Test("Image prunes also remove other platforms' unpacked copies, keeping the image", .timeLimit(.minutes(1)))
+    @MainActor
+    func otherPlatforms() async throws {
+        let vm = ContainersViewModel(runtime: MockContainerRuntime())
+        let preview = try await vm.prunePreview(.danglingImages)
+        #expect(preview.categories == [.images, .platforms])
+        let redis = try #require(preview.candidates(in: .platforms).first)
+        #expect(redis.id == "docker.io/library/redis:7")
+        #expect(redis.platforms == ["linux/amd64", "linux/arm/v7", "linux/s390x"])
+
+        await vm.prune(preview.including([.platforms]))
+        #expect(vm.images.contains { $0.reference == "docker.io/library/redis:7" })
+        #expect(vm.images.contains { $0.displayName == "node" }, "Unchecked dangling images stay")
+        #expect(vm.pruneSummary == "Deleted other platforms of 1 image and freed \(DiskSizeFormat.bytes(3 * 96_468_992))")
+        #expect(try await vm.prunePreview(.danglingImages).candidates(in: .platforms).isEmpty)
     }
 
     @Test("The volume preview lists only volumes no container mounts", .timeLimit(.minutes(1)))
@@ -102,7 +121,7 @@ struct PrunePreviewTests {
     func everything() async throws {
         let vm = ContainersViewModel(runtime: MockContainerRuntime())
         let preview = try await vm.prunePreview(.everything)
-        #expect(preview.categories == [.containers, .volumes, .networks, .images])
+        #expect(preview.categories == [.containers, .volumes, .networks, .images, .platforms])
         #expect(Set(preview.candidates(in: .networks).map(\.id)) == ["migrations", "staging"])
         #expect(!preview.hasUnmeasuredSizes, "Networks have no size but don't count as unmeasured")
         let cache = try #require(preview.candidates.first { $0.id == "worker-cache" })
@@ -114,7 +133,8 @@ struct PrunePreviewTests {
         #expect(Set(vm.volumes.map(\.name)) == ["pgdata", "redis-data"])
         #expect(Set(vm.networks.map(\.name)) == ["default", "backend"])
         #expect(!vm.images.contains { $0.displayName == "node" })
-        #expect(vm.pruneSummary?.hasPrefix("Deleted 2 containers, 3 volumes, 2 networks and 1 image and freed ") == true)
+        #expect(vm.pruneSummary?.hasPrefix(
+            "Deleted 2 containers, 3 volumes, 2 networks, 1 image and other platforms of 1 image and freed ") == true)
         #expect(vm.errorMessage == nil)
     }
 

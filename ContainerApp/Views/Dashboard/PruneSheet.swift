@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Confirms a prune after listing what it deletes and the disk space each item holds.
-/// For `.everything` the list is grouped by category, each with a checkbox to keep it.
+/// When it lists more than one kind of item (always for `.everything`), the list is
+/// grouped by category, each with a checkbox to keep it.
 struct PruneSheet: View {
     let kind: PruneKind
 
@@ -15,7 +16,7 @@ struct PruneSheet: View {
     }
 
     @State private var phase: Phase = .measuring
-    /// The categories the user left checked (`.everything` only).
+    /// The categories the user left checked (grouped lists only).
     @State private var included: Set<PruneCategory> = Set(PruneCategory.allCases)
 
     var body: some View {
@@ -41,7 +42,11 @@ struct PruneSheet: View {
 
     /// What confirming would delete: the preview, limited to the checked categories.
     private func selection(of preview: PrunePreview) -> PrunePreview {
-        kind == .everything ? preview.including(included) : preview
+        isGrouped(preview) ? preview.including(included) : preview
+    }
+
+    private func isGrouped(_ preview: PrunePreview) -> Bool {
+        kind == .everything || preview.categories.count > 1
     }
 
     // MARK: Content
@@ -65,7 +70,7 @@ struct PruneSheet: View {
             let selected = selection(of: preview)
             VStack(alignment: .leading, spacing: 8) {
                 List {
-                    if kind == .everything {
+                    if isGrouped(preview) {
                         ForEach(preview.categories, id: \.self) { category in
                             Section {
                                 ForEach(preview.candidates(in: category)) { candidate in
@@ -109,8 +114,8 @@ struct PruneSheet: View {
 
     /// Room for every row (two lines each) and group header, up to a cap.
     private func listHeight(for preview: PrunePreview) -> CGFloat {
-        let headers = kind == .everything ? CGFloat(preview.categories.count) * 32 : 0
-        return min(CGFloat(preview.candidates.count) * 40 + headers + 8, kind == .everything ? 360 : 260)
+        let headers = isGrouped(preview) ? CGFloat(preview.categories.count) * 32 : 0
+        return min(CGFloat(preview.candidates.count) * 40 + headers + 8, isGrouped(preview) ? 360 : 260)
     }
 
     private func categoryHeader(_ category: PruneCategory, in preview: PrunePreview) -> some View {
@@ -207,11 +212,11 @@ struct PruneSheet: View {
         case .unusedNetworks:
             "Networks no container is attached to, running or stopped, are deleted. The built-in default network stays."
         case .danglingImages:
-            "Untagged images that no container uses are deleted. Tagged images stay."
+            "Untagged images that no container uses are deleted, along with the unpacked copies of platforms this Mac doesn't run. Tagged images stay."
         case .unusedImages:
-            "Every image no container uses, running or stopped, is deleted, tagged or not. You'd have to pull or load them again to use them."
+            "Every image no container uses, running or stopped, is deleted, tagged or not. You'd have to pull or load them again to use them. Images that stay lose the unpacked copies of platforms this Mac doesn't run."
         case .everything:
-            "Stopped containers, the volumes and networks no other container uses, and untagged images are deleted. Running containers, what they use, and tagged images stay. Uncheck anything you want to keep."
+            "Stopped containers, the volumes and networks no other container uses, untagged images, and unpacked copies of platforms this Mac doesn't run are deleted. Running containers, what they use, and tagged images stay. Uncheck anything you want to keep."
         }
     }
 
@@ -220,7 +225,7 @@ struct PruneSheet: View {
         case .stoppedContainers: "There are no stopped containers."
         case .unusedVolumes: "There are no unused volumes."
         case .unusedNetworks: "There are no unused networks."
-        case .danglingImages: "There are no dangling images."
+        case .danglingImages: "There are no dangling images or other platforms."
         case .unusedImages: "Every image is used by a container."
         case .everything: "There's nothing to prune."
         }
@@ -232,7 +237,12 @@ struct PruneSheet: View {
         case .stoppedContainers: return count == 1 ? "Delete 1 Container" : "Delete \(count) Containers"
         case .unusedVolumes: return count == 1 ? "Delete 1 Volume" : "Delete \(count) Volumes"
         case .unusedNetworks: return count == 1 ? "Delete 1 Network" : "Delete \(count) Networks"
-        case .danglingImages, .unusedImages: return count == 1 ? "Delete 1 Image" : "Delete \(count) Images"
+        case .danglingImages, .unusedImages:
+            switch selected.categories {
+            case [.images]: return count == 1 ? "Delete 1 Image" : "Delete \(count) Images"
+            case [.platforms]: return "Remove Other Platforms"
+            default: return count == 1 ? "Delete 1 Item" : "Delete \(count) Items"
+            }
         case .everything: return count == 1 ? "Delete 1 Item" : "Delete \(count) Items"
         }
     }
@@ -250,6 +260,9 @@ struct PruneSheet: View {
         }
         if selected.categories.contains(.images) {
             notes.append("Image sizes are the downloaded layers. Unpacked copies are freed too, and layers other images share stay.")
+        }
+        if selected.categories.contains(.platforms) {
+            notes.append("Other platforms lose only their unpacked copies; their downloaded layers stay until the image is deleted. A platform is unpacked again if you run it.")
         }
         if selected.hasUnmeasuredSizes {
             notes.append("Some items couldn't be measured, so the total may be higher.")
