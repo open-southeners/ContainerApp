@@ -17,7 +17,7 @@
 
 Inspect, control and shell into containers without leaving the menu bar.
 
-The app talks to the installed container system directly through Apple's own Swift client library (`ContainerAPIClient`, the same one the `container` CLI is built on), so containers, images and stats are shared with the CLI and `container-compose`. Apple's `container` must still be installed (the app runs `container system start`/`stop` from it), along with `container-compose` for Compose projects. If either is missing, Container's setup window installs them for you (see below). The app finds `container` in `/usr/local/bin` (Apple's package), `/opt/homebrew/bin` (Homebrew), on `PATH`, or at a custom path set in Settings; with more than one copy it uses the one whose container system is running, else the newest.
+Container works alongside the `container` and `container-compose` command-line tools: containers, images and Compose projects you start in Terminal show up in the app, and the other way round. If the tools are missing, Container's setup window installs them for you.
 
 ## Installation
 
@@ -33,9 +33,9 @@ The cask installs Homebrew's `container` and `container-compose` with it.
 Or download `ContainerApp-X.Y.Z.zip` from the [latest release](https://github.com/open-southeners/ContainerApp/releases/latest). On first launch, Container's **setup window** lists what's missing and installs it:
 
 - **With Homebrew**: `brew install container container-compose`.
-- **Without Homebrew**: Apple's signed `container` installer package and the `container-compose` release binary, from their GitHub releases. Each download must match the SHA-256 this version of Container pins, and Apple's package must also carry Apple's notarized Developer ID signature (team `UPBK2H6LZM`); macOS asks for an administrator password once to install them into `/usr/local`.
+- **Without Homebrew**: Apple's signed `container` installer and the `container-compose` release, each checked against the checksum this version of Container pins ([how](docs/ARCHITECTURE.md#verifying-the-tools-it-installs)). macOS asks for your administrator password once.
 
-It then installs the recommended Linux kernel and starts the container system. After Container updates, the same window offers to update the tools to the versions that release is built for (never without asking; updating `container` stops the container system, and the window lists the running containers first). It's also under **Container Tools…** in the app menu and Settings → General.
+It then installs the recommended Linux kernel and starts the container system. After Container updates itself, the same window offers to update the tools too (never without asking). It's also under **Container Tools…** in the app menu and Settings → General.
 
 ## Features
 
@@ -54,7 +54,8 @@ It then installs the recommended Linux kernel and starts the container system. A
 
 ### Dashboard
 - Sidebar grouped into Containers (All / Running / Stopped), Resources (Images, Volumes, Networks), Projects (Compose) and Runtime (System), with counts and the container system's status
-- **Command palette** (⌘K) to reach any page or action, or a container, image or project by name; ⌘1–⌘8 switch pages and ⌥⌘1–⌥⌘4 the container panel's tabs (the **Go** menu lists them)
+- **Command palette** (⌘K) to reach any page or action, or a container, image or project by name; ⌘1–⌘8 switch pages and ⌥⌘1–⌥⌘4 the container panel's tabs
+- **Container**, **Image**, **Compose** and **System** menus in the menu bar for whatever is selected, with keyboard shortcuts
 - Containers list with live CPU and memory, and a search field (⌘F) for each page
 - Per-container panel with **Overview**, **Environment**, **Logs** and **Stats** tabs, plus **Shell**, **Stop**, **Kill**, **Recreate** and **Delete**; **Pin** puts a container first in the menu bar and notifies you when it starts or stops outside Container
 - **Run Container** with the common `container run` options plus advanced ones: create without starting, environment files, network aliases, tmpfs mounts, `/dev/shm` size, DNS settings, capabilities, resource limits and kernel arguments
@@ -87,8 +88,8 @@ A compose file, or the folder that holds one (`compose.yaml`, `compose.yml`, `do
 A plain `Dockerfile` has no file type macOS knows, so Container is offered for any file in **Open With** and the right-click menu (never as the default app) and turns away anything that isn't a Dockerfile.
 
 ### Settings (⌘,)
-- **General**: custom CLI paths, Docker aliases and About; **System**: `config.toml`; **Storage**: disk usage and pruning; **DNS**: local domains; **Registries**: registry logins
-- Container system defaults from `config.toml`: CPUs and memory for containers, the builder and `container machine`, Rosetta, DNS and network; saved changes offer a restart so they apply
+- **General**: custom CLI paths, Docker aliases and About; **System**: `config.toml`; **Storage**: disk usage and pruning; **Network**: local DNS domains, subnets and registry logins
+- Container system defaults from `config.toml`: CPUs and memory for containers, the builder and `container machine`, and Rosetta; saved changes offer a restart so they apply
 - Optional `docker` / `docker compose` shell functions that forward to the container CLIs
 - **Container Tools**: the installed `container` and `container-compose` versions, and the setup window that installs or updates them
 - Custom paths for the `container` and `container-compose` binaries
@@ -98,92 +99,12 @@ A plain `Dockerfile` has no file type macOS knows, so Container is offered for a
 - **Prune Everything**: stopped containers, unused volumes and networks, and dangling images in one sheet, with the space each frees
 - **About Container** shows the version of every part of the container system, with **Copy Versions** for bug reports
 
-## Building
+## More
 
-The Xcode project is generated by [XcodeGen](https://github.com/yonaskolb/XcodeGen) and is gitignored. Regenerate it before opening in Xcode or after changing `project.yml`.
-
-```bash
-# Install XcodeGen if needed
-brew install xcodegen
-
-# Generate the project and build
-xcodegen generate
-xcodebuild -scheme ContainerApp -destination 'platform=macOS,arch=arm64' build
-```
-
-### Demo mode
-
-Debug builds started with `CONTAINER_APP_DEMO=1` show canned containers, images and live-looking stats instead of the real container system, for screenshots and UI work:
-
-```bash
-open --env CONTAINER_APP_DEMO=1 path/to/Debug/Container.app
-```
-
-### Running tests
-
-```bash
-xcodebuild -scheme ContainerApp -destination 'platform=macOS,arch=arm64' test
-```
-
-The test suite includes:
-
-- **Unit tests** — model-mapping tests against real CLI fixture output (`Fixtures/`), error classification, log reading, DNS domains, disk usage, stats merge logic, and `TerminalLauncher` shell-command generation. Always run.
-- **Integration tests** (`ContainerAPIRuntimeIntegrationTests`) — skipped automatically when the CLI is absent or the system is stopped; creates and cleans up scratch containers when it runs.
-
-Run a single suite:
-
-```bash
-xcodebuild -scheme ContainerApp -destination 'platform=macOS,arch=arm64' \
-  test -only-testing:ContainerAppTests/ContainerAPIModelsTests
-```
-
-## Architecture
-
-```
-View → ContainersViewModel → ContainerRuntime → container-apiserver (XPC)
-```
-
-- **`ContainerRuntime`** — `Sendable` protocol; two implementations: `ContainerAPIRuntime` (real) and `MockContainerRuntime` (canned data for UI work without a live runtime).
-- **`ContainerAPIRuntime`** — calls the apiserver through Apple's `ContainerAPIClient` (pinned to `apple/container` 1.7.1; 1.x clients have worked against 1.0+ runtimes), mirroring what each CLI command does. Library errors are mapped to typed errors (`cliNotFound`, `systemNotRunning`, `notFound`, `requestFailed`).
-- **`ContainerSystemCLI`** — runs `container system start`/`stop` via `ProcessRunner` (they register the installed apiserver with launchd). Discovers the binary in order: UserDefaults override → of the copies in `/usr/local/bin`, `/opt/homebrew/bin` and on `PATH`, the one next to the running apiserver, else the newest.
-- **`ToolchainInstalling`** / **`SystemToolchainInstaller`** — the setup window's seam: detects the installed tools, downloads and verifies Apple's package and the `container-compose` binary, installs through Homebrew or one administrator prompt, and starts the system. `ToolchainRequirements` holds each release's minimum and recommended versions, download URLs and SHA-256s; `ToolchainPlanner` turns what's installed into steps. Tests use `MockToolchainInstaller`.
-- **`ComposeRuntime`** / **`ContainerComposeCLIRuntime`** — separate seam for `container-compose`. Own binary discovery chain keyed by `containerComposeCLIPath` in UserDefaults. `down` is absent by design (see CLAUDE.md); stop/teardown uses `ContainerRuntime.stop(id:)` on matched containers.
-- **`ComposeFileParser`** — parses compose YAML with Yams (the app's first SwiftPM dependency) to get accurate service lists before first `up`. Lenient: unknown keys ignored, null service bodies allowed.
-- **`ComposeProjectStore`** — persists registered compose-file paths in UserDefaults (`composeProjectPaths`).
-- **`ProcessRunner`** — wraps `Foundation.Process`. Reads stdout and stderr concurrently to prevent pipe-buffer deadlocks; sets stdin to `/dev/null` so interactive prompts fail fast.
-- **Model mapping** (`ContainerAPIModels.swift`) — maps the library's `ManagedContainer`, `ContainerStats` and `ImageResource` to flat UI models (`ContainerSummary`, `ContainerStats`, `ImageSummary`). Container id doubles as name.
-- **Stats** — the runtime reports cumulative `cpuUsageUsec`; CPU % is derived from the delta between two samples in `ContainersViewModel.mergeStats`.
-- **Widgets** — the sandboxed widget extension can't reach the container system, so the app writes a `WidgetSnapshot` to a shared App Group folder after its live poll and reloads the widgets when a container or the system changes state. Start, Stop and Refresh in a widget queue a request there and post a Darwin notification the app answers. The App Group needs a team signature: ad-hoc builds run, but their widgets stay empty.
-- **`TerminalLauncher`** — opens a shell via `osascript → Terminal.app`. Validates the container id against `^[A-Za-z0-9._-]+$` before interpolation (injection defense).
-
-## Project layout
-
-```
-ContainerApp/
-  ContainerAppApp.swift          # app entry point, scene declarations
-  Models/                        # ContainerSummary, ContainerState, ContainerStats, …
-  Runtime/                       # ContainerRuntime + ComposeRuntime protocols + API/CLI/mock implementations
-  ViewModels/ContainersViewModel.swift
-  Intents/                       # Shortcuts actions (Add Compose Project, Build Image)
-  Views/
-    MenuBar/                     # popover views
-    Dashboard/                   # window views (sidebar, table, detail panel, tabs, images, compose, settings)
-    About/                       # About Container window
-    Shared/                      # ErrorBannerView, EmptyStateView, state colours
-  Utilities/                     # TerminalLauncher, ComposeFileParser, ComposeProjectStore, FileDropResolver, FileReceiver
-ContainerWidgets/                # WidgetKit extension (sandboxed): widgets, timeline providers, intents
-Shared/                          # WidgetSnapshot and the App Group folder, compiled into the app and the widgets
-ContainerAppTests/               # Swift Testing suites
-Fixtures/                        # captured real CLI output (backs model-mapping tests)
-project.yml                      # XcodeGen spec — edit this, not the .xcodeproj
-```
-
-## Contributing
-
-Bug reports, feature requests and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, the issue forms and labels, and the pull request checklist; questions go to [Discussions](https://github.com/open-southeners/ContainerApp/discussions). Report security vulnerabilities privately, as [SECURITY.md](SECURITY.md) says.
+[Building, testing and contributing](CONTRIBUTING.md) · [How it works](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Discussions](https://github.com/open-southeners/ContainerApp/discussions)
 
 ## License
 
 Container is released under the [MIT License](LICENSE).
 
-Container is an independent, standalone UI application and is **not affiliated with or endorsed by Apple**. The built app links Apple's [`container`](https://github.com/apple/container) client libraries and [`containerization`](https://github.com/apple/containerization), both licensed under the [Apache License 2.0](https://github.com/apple/container/blob/main/LICENSE), together with their open-source dependencies (SwiftNIO, gRPC Swift, SwiftProtobuf and others, under their own licenses). Their license texts and NOTICE files ship inside the app as `ThirdPartyNotices.txt` (Settings → **Open Source Licenses**, or **Acknowledgments** in About Container), generated by `scripts/generate-third-party-notices.py`. The `container` runtime itself is not bundled: the app talks to the separately installed `container-apiserver` and runs the separately installed `container` CLI.
+Container is an independent app and is **not affiliated with or endorsed by Apple**. It links Apple's [`container`](https://github.com/apple/container) and [`containerization`](https://github.com/apple/containerization) client libraries (Apache License 2.0) and their open-source dependencies; their licenses ship inside the app under Settings → **Open Source Licenses**. The `container` runtime itself is not bundled.

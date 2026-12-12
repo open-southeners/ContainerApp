@@ -35,15 +35,7 @@ Always pass `-destination 'platform=macOS,arch=arm64'` to scripted builds; witho
 
 ### Project Structure
 
-```
-ContainerApp/Models/       Flat UI models (containers, images, volumes, networks, prune, logs…)
-ContainerApp/Runtime/      The ContainerRuntime seam: the real client, the CLI and the demo mock
-ContainerApp/ViewModels/   ContainersViewModel, the app's single source of UI state
-ContainerApp/Views/        SwiftUI views: Dashboard, Settings, MenuBar, About, Shared
-ContainerApp/Utilities/    Compose parsing, the terminal launcher, Docker aliases…
-ContainerAppTests/         Swift Testing suites
-Fixtures/                  Captured CLI output the mapping tests decode
-```
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) maps the folders and the main types.
 
 Data flows one way: view → `ContainersViewModel` → `ContainerRuntime` → the `container-apiserver`. [CLAUDE.md](CLAUDE.md) documents the architecture and the toolchain rules in detail (Swift 6 strict concurrency, Observation rather than `ObservableObject`, Swift Testing rather than XCTest).
 
