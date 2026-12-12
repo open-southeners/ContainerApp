@@ -278,18 +278,22 @@ final class ContainerAPIRuntime: ContainerRuntime {
             // Every flag type is made with its memberwise init: ArgumentParser exits the
             // process when a property of one made with plain `init()` is read.
             let process = Flags.Process(
-                cwd: run.workingDirectory, env: run.environment, envFile: [], gid: nil,
-                interactive: false, tty: false, uid: nil, ulimits: [], user: run.user
+                cwd: run.workingDirectory, env: run.environment, envFile: run.envFiles, gid: nil,
+                interactive: false, tty: false, uid: nil, ulimits: run.ulimits, user: run.user
             )
             let management = Flags.Management(
-                arch: nil, capAdd: [], capDrop: [], cidfile: "", detach: true,
-                dns: Flags.DNS(domain: nil, nameservers: [], options: [], searchDomains: []), dnsDisabled: false, entrypoint: run.entrypoint,
-                initImage: nil, kernel: nil, kernelArgs: [], labels: run.labels,
-                maskedPaths: [], mounts: [], name: run.name, networks: run.networks,
+                arch: nil, capAdd: run.capAdd, capDrop: run.capDrop, cidfile: "", detach: true,
+                dns: Flags.DNS(
+                    domain: run.dnsDomain, nameservers: run.dnsServers,
+                    options: run.dnsOptions, searchDomains: run.dnsSearchDomains
+                ),
+                dnsDisabled: run.noDNS, entrypoint: run.entrypoint,
+                initImage: nil, kernel: nil, kernelArgs: run.kernelArgs, labels: run.labels,
+                maskedPaths: [], mounts: [], name: run.name, networks: run.networkSpecs,
                 os: nil, platform: run.platform, publishPorts: run.publishedPorts,
                 publishSockets: [], readOnly: run.readOnly, readonlyPaths: [],
                 remove: run.removeWhenStopped, rosetta: run.rosetta, runtime: nil,
-                ssh: run.forwardSSHAgent, shmSize: nil, tmpFs: [], useInit: run.useInit,
+                ssh: run.forwardSSHAgent, shmSize: run.shmSize, tmpFs: run.tmpfs, useInit: run.useInit,
                 virtualization: run.virtualization, volumes: run.volumes
             )
             try management.validate()
@@ -307,13 +311,15 @@ final class ContainerAPIRuntime: ContainerRuntime {
                 log: log
             )
 
-            await tracker.send([.description("Starting container")])
+            await tracker.send([.description(run.startAfterCreate ? "Starting container" : "Creating container")])
             try await client.create(
                 configuration: configuration,
                 options: ContainerCreateOptions(autoRemove: run.removeWhenStopped),
                 kernel: kernel,
                 initImage: initImage
             )
+            // Like `container create`: made, not started.
+            guard run.startAfterCreate else { return id }
             do {
                 var dynamicEnv: [String: String] = [:]
                 if let socket = ProcessInfo.processInfo.environment["SSH_AUTH_SOCK"] {

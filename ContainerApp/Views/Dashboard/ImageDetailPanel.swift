@@ -131,6 +131,15 @@ struct ImageDetailPanel: View {
                 model.openRunSheet(image: image.reference)
             }
             .disabled(model.systemStatus != .running)
+            if model.buildRecipe(for: image) != nil {
+                DetailActionButton(title: "Rebuild", systemImage: "hammer", iconOnly: iconOnly) {
+                    Task { await model.rebuild(image) }
+                }
+                .disabled(model.systemStatus != .running || model.imageBuild?.isRunning == true)
+                .contextMenu {
+                    Button("Edit Build…") { model.editBuild(of: image) }
+                }
+            }
             if model.updateOutcome(for: image) == .updateAvailable {
                 DetailActionButton(title: "Pull Update", systemImage: "arrow.down.circle", iconOnly: iconOnly) {
                     Task { await model.pullUpdate(for: image) }

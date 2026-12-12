@@ -42,7 +42,7 @@ It then installs the recommended Linux kernel and starts the container system. A
 ### Menu bar
 - Icon with the number of running containers, a CPU sparkline and memory in use
 - Container system status, with a CPU graph and memory for all containers
-- Running containers with their CPU use, and the stopped ones one click away
+- **Pinned** containers first, then the running ones with their CPU use, and the stopped ones one click away
 - Start or stop the container system, open the dashboard or Settings, quit
 
 ### Widgets
@@ -53,17 +53,24 @@ It then installs the recommended Linux kernel and starts the container system. A
 - Tapping a container opens it in the dashboard; widgets update while Container is running
 
 ### Dashboard
-- Sidebar grouped into Containers (All / Running / Stopped), Resources (Images, Volumes, Networks) and Projects (Compose), with counts and the container system's status
+- Sidebar grouped into Containers (All / Running / Stopped), Resources (Images, Volumes, Networks), Projects (Compose) and Runtime (System), with counts and the container system's status
+- **Command palette** (⌘K) to reach any page or action, or a container, image or project by name; ⌘1–⌘8 switch pages and ⌥⌘1–⌥⌘4 the container panel's tabs (the **Go** menu lists them)
 - Containers list with live CPU and memory, and a search field (⌘F) for each page
-- Per-container panel with **Overview**, **Environment**, **Logs** and **Stats** tabs, plus **Shell**, **Stop**, **Kill**, **Recreate** and **Delete**
+- Per-container panel with **Overview**, **Environment**, **Logs** and **Stats** tabs, plus **Shell**, **Stop**, **Kill**, **Recreate** and **Delete**; **Pin** puts a container first in the menu bar and notifies you when it starts or stops outside Container
+- **Run Container** with the common `container run` options plus advanced ones: create without starting, environment files, network aliases, tmpfs mounts, `/dev/shm` size, DNS settings, capabilities, resource limits and kernel arguments
 - **Image updates**: pulled images are checked with their registries every few hours; images with a newer version and the containers on an older image are marked, and **Recreate** moves a container to the newest image with the same settings
 - Live logs that follow the output as it's written, with a line filter, pause and the VM's boot log
 - Clickable details on the Overview: ports open in the browser, bind mounts in Finder, the image in Images; the ID and addresses copy
 - Stats for the last minute: CPU, memory, network and disk I/O
-- **Images**: size, whether each image is in use, inspect, delete and prune; pull, tag, push, save, load, and **build** from a Dockerfile with BuildKit's output shown live
+- **Images**: size, whether each image is in use, inspect, delete and prune; pull, tag, push, save, load, and **build** from a Dockerfile with BuildKit's output shown live; images built in Container offer **Rebuild** with the same settings
 - **Volumes**: size, the containers using each one, create, delete and prune
 - **Networks**: mode, subnet and the containers attached with their addresses; create, delete and prune
 - **Compose**: register compose files, then **Up**, **Build** and stop whole projects or single services (needs `container-compose`)
+- **System**: the container services' version and folders, the default kernel and its boot arguments, the running system's properties, and its own log (`container system logs`) with a period, an errors-only switch and a filter
+
+### Shortcuts and Spotlight
+- **Start Container**, **Stop Container** and **Open Container** actions in Shortcuts, alongside **Add Compose Project** and **Build Image**
+- Containers appear in Spotlight by name and image; choosing one opens it in the dashboard
 
 ### Adding Compose projects
 A compose file, or the folder that holds one (`compose.yaml`, `compose.yml`, `docker-compose.yaml` or `docker-compose.yml`), can be added from Finder in several ways:

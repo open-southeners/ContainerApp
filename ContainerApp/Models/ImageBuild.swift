@@ -4,7 +4,7 @@ import Foundation
 
 /// One image build, as `container build` takes it: what the Build Image sheet sends to
 /// `ContainerRuntime.buildImage(_:output:)`.
-struct ImageBuildRequest: Sendable, Hashable {
+struct ImageBuildRequest: Sendable, Hashable, Codable {
     /// The build context: the folder whose files `COPY` and `ADD` can reach.
     var contextDirectory: URL
     /// The Dockerfile (or Containerfile) to build; may live outside the context.

@@ -139,4 +139,12 @@ protocol ContainerRuntime: Sendable {
         phase: @escaping @Sendable (ContainerRecreation.Phase) -> Void,
         progress: @escaping ImageProgressHandler
     ) async throws
+
+    // MARK: System page
+
+    /// The running system's services, folders, default kernel and properties.
+    func systemInfo() async throws -> ContainerSystemInfo
+    /// The container services' own log entries from the last `window`, like
+    /// `container system logs --last`.
+    func systemLogs(last window: SystemLogWindow) async throws -> [SystemLogEntry]
 }

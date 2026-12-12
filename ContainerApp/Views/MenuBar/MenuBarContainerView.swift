@@ -10,8 +10,17 @@ struct MenuBarContainerView: View {
 
     @State private var showsStopped = false
 
+    /// Pinned containers are listed in their own card, first, and not again below.
+    private var unpinned: [ContainerSummary] {
+        model.containers.filter { !model.pinnedContainerIDs.contains($0.id) }
+    }
+
+    private var runningContainers: [ContainerSummary] {
+        unpinned.filter { $0.state == .running }
+    }
+
     private var stoppedContainers: [ContainerSummary] {
-        model.containers.filter { $0.state != .running }
+        unpinned.filter { $0.state != .running }
     }
 
     var body: some View {
@@ -19,6 +28,9 @@ struct MenuBarContainerView: View {
             systemCard
 
             if model.systemStatus == .running {
+                if !model.pinnedContainers.isEmpty {
+                    pinnedCard
+                }
                 runningCard
                 if !stoppedContainers.isEmpty {
                     stoppedCard
@@ -126,13 +138,19 @@ struct MenuBarContainerView: View {
 
     // MARK: Containers
 
+    private var pinnedCard: some View {
+        StatCard(title: "Pinned", systemImage: "pin") {
+            containerList(model.pinnedContainers)
+        }
+    }
+
     private var runningCard: some View {
-        StatCard(title: "Running · \(model.runningContainers.count)", systemImage: "play.circle") {
-            if model.runningContainers.isEmpty {
-                Text("No containers are running.")
+        StatCard(title: "Running · \(runningContainers.count)", systemImage: "play.circle") {
+            if runningContainers.isEmpty {
+                Text(model.pinnedContainers.isEmpty ? "No containers are running." : "No other containers are running.")
                     .foregroundStyle(.secondary)
             } else {
-                containerList(model.runningContainers)
+                containerList(runningContainers)
             }
         }
     }

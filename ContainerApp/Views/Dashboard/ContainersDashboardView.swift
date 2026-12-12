@@ -22,7 +22,7 @@ struct ContainersDashboardView: View {
         case .images: .danglingImages
         case .volumes: .unusedVolumes
         case .networks: .unusedNetworks
-        case .compose: nil
+        case .compose, .system: nil
         case .all, .running, .stopped, .none: .stoppedContainers
         }
     }
@@ -163,6 +163,9 @@ struct ContainersDashboardView: View {
         }
         .sheet(isPresented: $isPullingImage) {
             PullImageSheet()
+        }
+        .sheet(isPresented: $model.isCommandPalettePresented) {
+            CommandPaletteView { isPullingImage = true }
         }
         .sheet(item: $model.containerToRecreate) { container in
             RecreateContainerSheet(

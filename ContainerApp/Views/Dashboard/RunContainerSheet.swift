@@ -10,6 +10,7 @@ struct RunContainerSheet: View {
     /// The row the − buttons remove: the last one clicked or typed in.
     @State private var selectedRow: UUID?
     @FocusState private var focus: RowFocus?
+    @State private var showsAdvanced = false
 
     private var hasSSHAgent: Bool {
         !(ProcessInfo.processInfo.environment["SSH_AUTH_SOCK"]?.isEmpty ?? true)
@@ -32,6 +33,7 @@ struct RunContainerSheet: View {
                 resourcesSection
                 labelsSection
                 optionsSection
+                advancedSection
                 commandLineSection(request: request)
             }
             .formStyle(.grouped)
@@ -40,7 +42,10 @@ struct RunContainerSheet: View {
             footer(request: request)
         }
         .frame(width: 640, height: 720)
-        .task { await loadDefaults() }
+        .task {
+            showsAdvanced = model.runDraft.hasAdvancedOptions
+            await loadDefaults()
+        }
         .onChange(of: focus) { _, focused in
             if let focused { selectedRow = focused.row }
         }
@@ -98,7 +103,7 @@ struct RunContainerSheet: View {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
-            Button("Run", action: run)
+            Button(model.runDraft.startAfterCreate ? "Run" : "Create", action: run)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!canRun)
         }
@@ -287,6 +292,45 @@ struct RunContainerSheet: View {
         }
     }
 
+    @ViewBuilder private var advancedSection: some View {
+        @Bindable var model = model
+        Section {
+            DisclosureGroup("Advanced options", isExpanded: $showsAdvanced) {
+                Toggle(isOn: $model.runDraft.startAfterCreate) {
+                    Text("Start it now")
+                    Text("Off creates the container without starting it, like container create.")
+                }
+                LabeledContent("Environment files") {
+                    HStack {
+                        TextField("Environment files", text: $model.runDraft.envFiles, prompt: Text("~/app/.env"))
+                            .labelsHidden()
+                        Button("Choose…", action: chooseEnvFile)
+                    }
+                }
+                TextField("Network aliases", text: $model.runDraft.networkAliases, prompt: Text("db cache"))
+                TextField("tmpfs mounts", text: $model.runDraft.tmpfs, prompt: Text("/tmp /run:size=64m"))
+                TextField("/dev/shm size", text: $model.runDraft.shmSize, prompt: Text("64M"))
+                Toggle("Don't configure DNS", isOn: $model.runDraft.noDNS)
+                Group {
+                    TextField("DNS servers", text: $model.runDraft.dnsServers, prompt: Text("1.1.1.1"))
+                    TextField("DNS search domains", text: $model.runDraft.dnsSearchDomains, prompt: Text("example.test"))
+                    TextField("DNS options", text: $model.runDraft.dnsOptions, prompt: Text("ndots:2"))
+                    TextField("DNS domain", text: $model.runDraft.dnsDomain, prompt: Text("The system's default"))
+                }
+                .disabled(model.runDraft.noDNS)
+                TextField("Add capabilities", text: $model.runDraft.capAdd, prompt: Text("CAP_NET_ADMIN"))
+                TextField("Drop capabilities", text: $model.runDraft.capDrop, prompt: Text("CAP_NET_RAW or ALL"))
+                TextField("Resource limits", text: $model.runDraft.ulimits, prompt: Text("nofile=1024:4096"))
+                TextField("Kernel arguments", text: $model.runDraft.kernelArgs, prompt: Text("Added to the boot command line"))
+            }
+        } footer: {
+            if showsAdvanced {
+                Text("Separate several values with spaces. Aliases apply on the chosen network (or the default one); tmpfs mounts take options after a colon, e.g. /cache:size=128m.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
     @ViewBuilder
     private func commandLineSection(request: Result<ContainerRunRequest, ContainerRunDraftError>) -> some View {
         if case .success(let request) = request {
@@ -352,6 +396,22 @@ struct RunContainerSheet: View {
             let suggested = ContainerRunDraft.suggestedName(for: reference)
             model.runDraft.name = existingNames.contains(suggested) ? "" : suggested
         }
+    }
+
+    /// Adds an environment file to the list, quoted when its path needs it.
+    private func chooseEnvFile() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose an Environment File"
+        panel.prompt = "Choose"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        // Files like .env are hidden in Finder.
+        panel.showsHiddenFiles = true
+        guard panel.runModal() == .OK else { return }
+        let words = panel.urls.map { ShellWords.quoted(ImageBuildDraft.displayPath($0)) }
+        let current = model.runDraft.envFiles.trimmingCharacters(in: .whitespaces)
+        model.runDraft.envFiles = ([current].filter { !$0.isEmpty } + words).joined(separator: " ")
     }
 
     /// Picks a folder for the selected mount row (or a new row mounting it at

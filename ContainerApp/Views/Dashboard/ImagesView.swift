@@ -120,6 +120,12 @@ struct ImagesView: View {
 
                             Divider()
 
+                            if model.buildRecipe(for: image) != nil {
+                                Button("Rebuild") { Task { await model.rebuild(image) } }
+                                    .disabled(model.systemStatus != .running || model.imageBuild?.isRunning == true)
+                                Button("Edit Build…") { model.editBuild(of: image) }
+                                    .disabled(model.imageBuild?.isRunning == true)
+                            }
                             Button("Tag…") { imageToTag = image }
                             if model.updateOutcome(for: image) == .updateAvailable {
                                 Button("Pull Update") { Task { await model.pullUpdate(for: image) } }

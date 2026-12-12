@@ -209,12 +209,14 @@ private struct ImageUpdatesSection: View {
 private struct NotificationsSection: View {
     @AppStorage(AppNotifier.enabledKey) private var isEnabled = false
     @AppStorage(AppNotifier.completionsEnabledKey) private var notifiesFinishedTasks = true
+    @AppStorage(PinnedContainers.notifyKey) private var notifiesPinnedChanges = true
     @State private var isDenied = false
 
     var body: some View {
         Section {
             Toggle("Notify when a container stops unexpectedly", isOn: authorizing($isEnabled))
             Toggle("Notify when a long task finishes in the background", isOn: authorizing($notifiesFinishedTasks))
+            Toggle("Notify when a pinned container starts or stops outside Container", isOn: authorizing($notifiesPinnedChanges))
             if isDenied {
                 LabeledContent {
                     Button("Open System Settings") {
@@ -237,7 +239,8 @@ private struct NotificationsSection: View {
                 log lines. Stops made from a terminal (`container stop`, `container-compose down`) look the \
                 same and are reported too. Long tasks: prunes, pulls, pushes, saves, loads, builds and \
                 recreates that finish while you're in another app are reported here instead of in the \
-                page's banner.
+                page's banner. Pinned containers: pin one from its panel or right-click menu to list it \
+                first in the menu bar and hear when it starts or stops without Container.
                 """)
                 .foregroundStyle(.secondary)
         }

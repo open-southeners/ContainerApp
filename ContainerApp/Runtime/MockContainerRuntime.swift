@@ -726,11 +726,11 @@ final class MockContainerRuntime: ContainerRuntime {
             id: id,
             name: id,
             image: ContainersViewModel.shortReference(reference),
-            state: .running,
-            status: "Up Less than a second",
+            state: request.startAfterCreate ? .running : .stopped,
+            status: request.startAfterCreate ? "Up Less than a second" : "Created",
             command: request.arguments.isEmpty ? nil : request.arguments.joined(separator: " "),
             createdAt: Date(),
-            startedAt: Date(),
+            startedAt: request.startAfterCreate ? Date() : nil,
             ports: ports.isEmpty ? nil : ports.joined(separator: ", "),
             cpus: request.cpus.map(Int.init) ?? 4,
             imageReference: reference
@@ -1225,6 +1225,60 @@ final class MockContainerRuntime: ContainerRuntime {
             try await Task.sleep(for: .milliseconds(200))
         }
     }
+
+    // MARK: System page
+
+    func systemInfo() async throws -> ContainerSystemInfo {
+        ContainerSystemInfo(
+            servicesVersion: "1.7.1",
+            servicesCommit: "4d2c9e1",
+            servicesBuild: "release",
+            appRoot: URL(filePath: "/Users/demo/Library/Application Support/com.apple.container/"),
+            installRoot: URL(filePath: "/usr/local/"),
+            kernelFile: URL(filePath: "/Users/demo/Library/Application Support/com.apple.container/kernels/vmlinux-6.18.15-186"),
+            kernelVersion: "6.18.15-186",
+            kernelArguments: ["console=hvc0", "tsc=reliable"],
+            properties: Self.demoProperties
+        )
+    }
+
+    func systemLogs(last window: SystemLogWindow) async throws -> [SystemLogEntry] {
+        let now = Date()
+        let lines: [(TimeInterval, String, String, String, String)] = [
+            (-240, "Default", "container-apiserver", "ContainerService", "container web bootstrapped"),
+            (-238, "Info", "container-runtime-linux", "Sandbox", "starting vm for web with 4 cpus and 1 GiB"),
+            (-180, "Default", "container-network-vmnet", "NetworkService", "allocated 192.168.64.4 for api"),
+            (-95, "Error", "container-core-images", "ImagesHelper", "xpc client handler connection error [error=Connection invalid]"),
+            (-30, "Default", "container-apiserver", "ContainerService", "container worker stopped"),
+        ]
+        return lines.enumerated().map { index, line in
+            SystemLogEntry(
+                id: index, date: now.addingTimeInterval(line.0), level: line.1,
+                process: line.2, category: line.3, message: line.4
+            )
+        }
+    }
+
+    fileprivate static let demoProperties = """
+        [build]
+        cpus = 2
+        image = "ghcr.io/apple/container-builder-shim/builder:0.8.0"
+        memory = "2048MB"
+
+        [container]
+        cpus = 4
+        memory = "1024MB"
+
+        [dns]
+        domain = "test"
+
+        [kernel]
+        binaryPath = "opt/kata/share/kata-containers/vmlinux-6.18.15-186"
+        url = "https://github.com/kata-containers/kata-containers/releases/download/3.20.0/kata-static-3.20.0-arm64.tar.xz"
+
+        [vminit]
+        image = "ghcr.io/apple/containerization/vminit:0.26.5"
+        """
 
     /// Demo networks: the built-in one, one shared by running containers and the
     /// stopped worker, one only the stopped old-migrate uses, and an unused one.

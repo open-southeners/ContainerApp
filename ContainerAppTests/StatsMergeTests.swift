@@ -318,6 +318,8 @@ final class TrackedMockRuntime: ContainerRuntime, @unchecked Sendable {
     func checkImageUpdate(reference: String, allowKeychainPrompt: Bool) async throws -> ImageUpdateCheck {
         throw ContainerRuntimeError.systemNotRunning
     }
+    func systemInfo() async throws -> ContainerSystemInfo { throw ContainerRuntimeError.systemNotRunning }
+    func systemLogs(last window: SystemLogWindow) async throws -> [SystemLogEntry] { [] }
     func recreateContainer(
         id: String, pullFirst: Bool,
         phase: @escaping @Sendable (ContainerRecreation.Phase) -> Void,

@@ -112,5 +112,32 @@ struct ContainerAppShortcuts: AppShortcutsProvider {
             shortTitle: "Build Image",
             systemImageName: "hammer"
         )
+        AppShortcut(
+            intent: StartContainerIntent(),
+            phrases: [
+                "Start a container in \(.applicationName)",
+                "Start \(\.$container) in \(.applicationName)",
+            ],
+            shortTitle: "Start Container",
+            systemImageName: "play.fill"
+        )
+        AppShortcut(
+            intent: StopContainerIntent(),
+            phrases: [
+                "Stop a container in \(.applicationName)",
+                "Stop \(\.$container) in \(.applicationName)",
+            ],
+            shortTitle: "Stop Container",
+            systemImageName: "stop.fill"
+        )
+        AppShortcut(
+            intent: OpenContainerIntent(),
+            phrases: [
+                "Open a container in \(.applicationName)",
+                "Show \(\.$target) in \(.applicationName)",
+            ],
+            shortTitle: "Open Container",
+            systemImageName: "shippingbox"
+        )
     }
 }

@@ -11,6 +11,7 @@ enum SidebarSection: String, CaseIterable, Hashable {
     case volumes
     case networks
     case compose
+    case system
 
     var displayName: String {
         switch self {
@@ -21,6 +22,7 @@ enum SidebarSection: String, CaseIterable, Hashable {
         case .volumes:  return "Volumes"
         case .networks: return "Networks"
         case .compose:  return "Compose"
+        case .system:   return "System"
         }
     }
 
@@ -33,6 +35,7 @@ enum SidebarSection: String, CaseIterable, Hashable {
         case .volumes:  return "cylinder"
         case .networks: return "point.3.connected.trianglepath.dotted"
         case .compose:  return "doc.text"
+        case .system:   return "gearshape.2"
         }
     }
 }
@@ -42,12 +45,14 @@ enum SidebarGroup: String, CaseIterable, Hashable {
     case containers
     case resources
     case projects
+    case runtime
 
     var title: String {
         switch self {
         case .containers: "Containers"
         case .resources: "Resources"
         case .projects: "Projects"
+        case .runtime: "Runtime"
         }
     }
 
@@ -56,6 +61,7 @@ enum SidebarGroup: String, CaseIterable, Hashable {
         case .containers: [.all, .running, .stopped]
         case .resources: [.images, .volumes, .networks]
         case .projects: [.compose]
+        case .runtime: [.system]
         }
     }
 }
@@ -247,6 +253,35 @@ final class ContainersViewModel {
     /// Why the registry logins couldn't be listed, or the last sign-out failed.
     var registryError: String?
 
+    // MARK: Pinned containers
+
+    /// Pinned container ids, in the order they were pinned (`PinnedContainers`).
+    var pinnedContainerIDs: [String] = []
+    @ObservationIgnored var pinnedWatcher = PinnedChangeWatcher()
+
+    // MARK: Rebuild
+
+    /// How each image built in the app was built, by reference (`ImageBuildRecipes`).
+    var buildRecipes: [String: ImageBuildRequest] = [:]
+
+    // MARK: System page
+
+    var systemInfo: ContainerSystemInfo?
+    var systemInfoError: String?
+    var systemLogEntries: [SystemLogEntry] = []
+    var systemLogWindow: SystemLogWindow = .fiveMinutes
+    var systemLogError: String?
+    var isLoadingSystemLogs = false
+
+    // MARK: Command palette and Spotlight
+
+    var isCommandPalettePresented = false
+    /// Puts containers in Spotlight after each refresh; set at launch, never in tests
+    /// or demo mode.
+    @ObservationIgnored var indexesContainersInSpotlight = false
+    /// What Spotlight was last given, so an unchanged list isn't indexed again.
+    @ObservationIgnored var spotlightIndexed: [ContainerEntity]?
+
     // MARK: Volume state
 
     /// All volumes, refreshed alongside containers.
@@ -304,7 +339,7 @@ final class ContainersViewModel {
 
     let runtime: any ContainerRuntime
     private let composeRuntime: any ComposeRuntime
-    private let composeStore: ComposeProjectStore
+    let composeStore: ComposeProjectStore
 
     /// Previous CPU sample per container id: (cumulative usec, wall-clock instant).
     private var cpuSamples: [String: (usec: Int64, time: Date)] = [:]
@@ -358,6 +393,8 @@ final class ContainersViewModel {
         self.runtime = runtime
         self.composeRuntime = composeRuntime
         self.composeStore = composeStore
+        pinnedContainerIDs = PinnedContainers.load(from: composeStore.defaults)
+        buildRecipes = ImageBuildRecipes.load(from: composeStore.defaults)
     }
 
     // MARK: Computed properties
@@ -426,7 +463,7 @@ final class ContainersViewModel {
             filtered = containers.filter { $0.state == .running }
         case .stopped:
             filtered = containers.filter { $0.state != .running }
-        case .images, .volumes, .networks, .compose:
+        case .images, .volumes, .networks, .compose, .system:
             return []
         }
         let searched = filtered.filter { Self.matchesSearch(containerSearchText, $0.name, $0.image) }
@@ -452,6 +489,7 @@ final class ContainersViewModel {
             containers = Self.carryingStats(into: try await fetchedContainers, from: containers)
             systemStatus = try await fetchedStatus
             errorMessage = nil
+            updateSpotlightIndex()
         } catch {
             handle(error)
             return
@@ -621,6 +659,7 @@ final class ContainersViewModel {
         if status != systemStatus { systemStatus = status }
         guard status == .running else {
             noticeUnexpectedStop(stopWatcher.observe(system: status, containers: nil))
+            _ = pinnedWatcher.observe(systemRunning: false, containers: nil, pinned: [])
             if !statsHistory.isEmpty { statsHistory = [:] }
             systemStatsHistory.reset()
             publishWidgetSnapshot()
@@ -636,9 +675,12 @@ final class ContainersViewModel {
         containers = Self.carryingStats(into: freshContainers, from: containers)
         // Compose commands may stop or recreate their project's containers.
         for project in composeProjects where busyComposeProjects.contains(project.id) {
-            stopWatcher.expectStop(of: Self.serviceStatuses(for: project, containers: []).map(\.id))
+            expectChange(of: Self.serviceStatuses(for: project, containers: []).map(\.id))
         }
         noticeUnexpectedStop(stopWatcher.observe(system: .running, containers: freshContainers))
+        noticePinnedChanges(pinnedWatcher.observe(
+            systemRunning: true, containers: freshContainers, pinned: Set(pinnedContainerIDs)
+        ))
         mergeStats(freshStats)
         recordHistory(at: Date())
         publishWidgetSnapshot()
@@ -676,6 +718,25 @@ final class ContainersViewModel {
             }
             notifier.post(StopNotice.notices(for: stop, logTails: tails))
         }
+    }
+
+    /// Notifies pinned containers that started or stopped without the app, when that
+    /// Settings toggle is on. A stop the unexpected-stop notice already covers isn't
+    /// told twice.
+    private func noticePinnedChanges(_ changes: [PinnedChange]) {
+        guard !changes.isEmpty, let notifier = stopNotifier, notifier.notifiesPinnedChanges else { return }
+        let notices = changes
+            .filter { $0.started || !notifier.isEnabled }
+            .map(\.notice)
+        if !notices.isEmpty { notifier.post(notices) }
+    }
+
+    /// The app is about to start, stop, delete or recreate these containers, so the
+    /// change isn't reported as unexpected.
+    func expectChange(of ids: some Sequence<String>) {
+        let ids = Array(ids)
+        stopWatcher.expectStop(of: ids)
+        pinnedWatcher.expectChange(of: ids)
     }
 
     /// Starts the container with `id`, if it's still listed (a notice's Start button).
@@ -996,6 +1057,7 @@ final class ContainersViewModel {
         case .volumes: volumes.count
         case .networks: networks.count
         case .compose: composeProjects.count
+        case .system: 0
         }
     }
 
@@ -1169,6 +1231,7 @@ final class ContainersViewModel {
     }
 
     func start(_ container: ContainerSummary) async {
+        expectChange(of: [container.id])
         do {
             try await runtime.start(id: container.id)
             errorMessage = nil
@@ -1179,7 +1242,7 @@ final class ContainersViewModel {
     }
 
     func stop(_ container: ContainerSummary) async {
-        stopWatcher.expectStop(of: [container.id])
+        expectChange(of: [container.id])
         do {
             try await runtime.stop(id: container.id)
             errorMessage = nil
@@ -1190,7 +1253,7 @@ final class ContainersViewModel {
     }
 
     func kill(_ container: ContainerSummary) async {
-        stopWatcher.expectStop(of: [container.id])
+        expectChange(of: [container.id])
         do {
             try await runtime.kill(id: container.id)
             errorMessage = nil
@@ -1201,7 +1264,7 @@ final class ContainersViewModel {
     }
 
     func delete(_ container: ContainerSummary) async {
-        stopWatcher.expectStop(of: [container.id])
+        expectChange(of: [container.id])
         do {
             try await runtime.delete(id: container.id)
             if selectedContainerID == container.id {
@@ -1377,7 +1440,7 @@ final class ContainersViewModel {
         completionNotifier?.prepare()
         containerRecreation = ContainerRecreation(id: id, phase: pullFirst ? .pulling : .preparing)
         defer { containerRecreation = nil }
-        stopWatcher.expectStop(of: [id])
+        expectChange(of: [id])
         let phase: @Sendable (ContainerRecreation.Phase) -> Void = { [weak self] phase in
             Task { @MainActor in
                 guard self?.containerRecreation?.id == id else { return }
@@ -2059,7 +2122,7 @@ final class ContainersViewModel {
             return Task {}
         }
         busyComposeProjects.insert(project.id)
-        stopWatcher.expectStop(of: Self.serviceStatuses(for: project, containers: []).map(\.id))
+        expectChange(of: Self.serviceStatuses(for: project, containers: []).map(\.id))
         lastComposeOutput = ""
         return Task {
             do {
@@ -2071,12 +2134,12 @@ final class ContainersViewModel {
                 }
                 lastComposeOutput = output.trimmingCharacters(in: .whitespacesAndNewlines)
                 errorMessage = nil
-                stopWatcher.expectStop(of: Self.serviceStatuses(for: project, containers: []).map(\.id))
+                expectChange(of: Self.serviceStatuses(for: project, containers: []).map(\.id))
                 busyComposeProjects.remove(project.id)
                 await refresh(quiet: true)
             } catch {
                 // Refresh first so container state is fresh before setting errorMessage.
-                stopWatcher.expectStop(of: Self.serviceStatuses(for: project, containers: []).map(\.id))
+                expectChange(of: Self.serviceStatuses(for: project, containers: []).map(\.id))
                 busyComposeProjects.remove(project.id)
                 await refresh(quiet: true)
                 // Surface the CLI stderr in the detail panel when available.
@@ -2223,7 +2286,7 @@ final class ContainersViewModel {
 
     /// Stops the builder; the next build starts it again.
     func stopBuilder() async {
-        stopWatcher.expectStop(of: [BuilderStatus.containerID])
+        expectChange(of: [BuilderStatus.containerID])
         await builderAction("Stopping") {
             try await self.runtime.stopBuilder()
         }
@@ -2231,7 +2294,7 @@ final class ContainersViewModel {
 
     /// Deletes the builder (stopping it first); the next build creates it again.
     func deleteBuilder() async {
-        stopWatcher.expectStop(of: [BuilderStatus.containerID])
+        expectChange(of: [BuilderStatus.containerID])
         await builderAction("Deleting") {
             try await self.runtime.deleteBuilder()
         }
@@ -2320,6 +2383,7 @@ final class ContainersViewModel {
         switch result {
         case .success(let reference):
             imageBuild?.status = .succeeded(reference: reference)
+            rememberBuild(request, as: reference)
             await report(imageNotice("build", "Build finished", "Built \(Self.shortReference(reference))"), in: \.imageActionResult)
             errorMessage = nil
             await refresh()

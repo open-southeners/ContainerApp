@@ -186,6 +186,20 @@ struct ViewSnapshotTests {
         try await snapshot(RunContainerSheet(), model: model, size: nil, named: "run-progress")
     }
 
+    // MARK: System page and command palette
+
+    @Test("System page overview")
+    func systemPage() async throws {
+        let model = try await makeModel(section: .system)
+        try await snapshot(ContainerContentView(), model: model, named: "system")
+    }
+
+    @Test("Command palette")
+    func commandPalette() async throws {
+        let model = try await makeModel(section: .all)
+        try await snapshot(CommandPaletteView {}, model: model, size: CGSize(width: 560, height: 420), named: "palette")
+    }
+
     // MARK: Settings
 
     @Test("Settings → System")

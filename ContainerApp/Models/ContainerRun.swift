@@ -47,10 +47,46 @@ struct ContainerRunRequest: Sendable, Hashable {
     var forwardSSHAgent = false
     /// Exposes virtualization to the container (`--virtualization`).
     var virtualization = false
+    /// Starts the container once it's made; false only creates it, like `container create`.
+    var startAfterCreate = true
+    /// Files of `KEY=value` lines (`--env-file`), absolute paths.
+    var envFiles: [String] = []
+    /// Other names the container answers to on its network (`--network <name>,alias=…`).
+    var networkAliases: [String] = []
+    /// `path[:options]` tmpfs mounts (`--tmpfs`).
+    var tmpfs: [String] = []
+    /// Size of `/dev/shm`, e.g. `64M` (`--shm-size`).
+    var shmSize: String?
+    /// Nameserver addresses (`--dns`).
+    var dnsServers: [String] = []
+    /// Search domains (`--dns-search`).
+    var dnsSearchDomains: [String] = []
+    /// resolv.conf options, e.g. `ndots:2` (`--dns-option`).
+    var dnsOptions: [String] = []
+    /// The default domain (`--dns-domain`).
+    var dnsDomain: String?
+    /// Leaves DNS unconfigured in the container (`--no-dns`).
+    var noDNS = false
+    /// Linux capabilities to add and drop, e.g. `CAP_NET_ADMIN` or `ALL` (`--cap-add`, `--cap-drop`).
+    var capAdd: [String] = []
+    var capDrop: [String] = []
+    /// `type=soft[:hard]` resource limits, e.g. `nofile=1024:4096` (`--ulimit`).
+    var ulimits: [String] = []
+    /// Raw arguments added to the kernel's boot command line (`--kernel-arg`).
+    var kernelArgs: [String] = []
+
+    /// The `--network` values: each network, with the aliases on the first (the
+    /// default network when none is chosen).
+    var networkSpecs: [String] {
+        guard !networkAliases.isEmpty else { return networks }
+        var specs = networks.isEmpty ? ["default"] : networks
+        specs[0] += networkAliases.map { ",alias=\($0)" }.joined()
+        return specs
+    }
 
     /// The same run as a `container` command line, for the sheet to show and copy.
     var commandLine: String {
-        var words = ["container", "run", "-d"]
+        var words = startAfterCreate ? ["container", "run", "-d"] : ["container", "create"]
         if let name { words += ["--name", name] }
         if let platform { words += ["--platform", platform] }
         if let cpus { words += ["-c", String(cpus)] }
@@ -59,7 +95,19 @@ struct ContainerRunRequest: Sendable, Hashable {
         for value in publishedPorts { words += ["-p", value] }
         for value in volumes { words += ["-v", value] }
         for value in labels { words += ["-l", value] }
-        for value in networks { words += ["--network", value] }
+        for value in networkSpecs { words += ["--network", value] }
+        for value in envFiles { words += ["--env-file", value] }
+        for value in tmpfs { words += ["--tmpfs", value] }
+        if let shmSize { words += ["--shm-size", shmSize] }
+        if noDNS { words.append("--no-dns") }
+        for value in dnsServers { words += ["--dns", value] }
+        for value in dnsSearchDomains { words += ["--dns-search", value] }
+        for value in dnsOptions { words += ["--dns-option", value] }
+        if let dnsDomain { words += ["--dns-domain", dnsDomain] }
+        for value in capAdd { words += ["--cap-add", value] }
+        for value in capDrop { words += ["--cap-drop", value] }
+        for value in ulimits { words += ["--ulimit", value] }
+        for value in kernelArgs { words += ["--kernel-arg", value] }
         if let workingDirectory { words += ["-w", workingDirectory] }
         if let user { words += ["-u", user] }
         if let entrypoint { words += ["--entrypoint", entrypoint] }
@@ -178,6 +226,30 @@ struct ContainerRunDraft: Sendable, Hashable {
     var rosetta = false
     var forwardSSHAgent = false
     var virtualization = false
+    /// Advanced options, typed as the CLI takes them; lists split as a shell would
+    /// (and at commas, for names and addresses).
+    var startAfterCreate = true
+    var envFiles = ""
+    var networkAliases = ""
+    var tmpfs = ""
+    var shmSize = ""
+    var noDNS = false
+    var dnsServers = ""
+    var dnsSearchDomains = ""
+    var dnsOptions = ""
+    var dnsDomain = ""
+    var capAdd = ""
+    var capDrop = ""
+    var ulimits = ""
+    var kernelArgs = ""
+
+    /// Whether any advanced option differs from its default, to open that section.
+    var hasAdvancedOptions: Bool {
+        !startAfterCreate || noDNS
+            || [envFiles, networkAliases, tmpfs, shmSize, dnsServers, dnsSearchDomains, dnsOptions,
+                dnsDomain, capAdd, capDrop, ulimits, kernelArgs]
+            .contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
 
     init() {}
 
@@ -304,6 +376,33 @@ struct ContainerRunDraft: Sendable, Hashable {
         }
         let networkName = network.trimmingCharacters(in: .whitespacesAndNewlines)
 
+        guard let envFileWords = ShellWords.split(envFiles),
+              let tmpfsWords = ShellWords.split(tmpfs),
+              let ulimitWords = ShellWords.split(ulimits),
+              let kernelArgWords = ShellWords.split(kernelArgs)
+        else { return .failure(.unbalancedQuotes) }
+
+        var envFilePaths: [String] = []
+        for word in envFileWords {
+            let path = (word as NSString).expandingTildeInPath
+            guard path.hasPrefix("/"), FileManager.default.fileExists(atPath: path) else {
+                return .failure(.envFileNotFound(word))
+            }
+            envFilePaths.append(path)
+        }
+        if let bad = tmpfsWords.first(where: { !$0.hasPrefix("/") }) {
+            return .failure(.invalidTmpfs(bad))
+        }
+        if let bad = ulimitWords.first(where: { !Self.isUlimit($0) }) {
+            return .failure(.invalidUlimit(bad))
+        }
+        let shm = optional(shmSize)
+        if let shm, !Self.isSize(shm) { return .failure(.invalidShmSize(shm)) }
+        let aliases = Self.names(networkAliases)
+        if let bad = aliases.first(where: { !Self.isHostName($0) }) {
+            return .failure(.invalidAlias(bad))
+        }
+
         return .success(ContainerRunRequest(
             image: image,
             name: name.isEmpty ? nil : name,
@@ -324,8 +423,44 @@ struct ContainerRunDraft: Sendable, Hashable {
             useInit: useInit,
             rosetta: rosetta,
             forwardSSHAgent: forwardSSHAgent,
-            virtualization: virtualization
+            virtualization: virtualization,
+            startAfterCreate: startAfterCreate,
+            envFiles: envFilePaths,
+            networkAliases: aliases,
+            tmpfs: tmpfsWords,
+            shmSize: shm,
+            dnsServers: noDNS ? [] : Self.names(dnsServers),
+            dnsSearchDomains: noDNS ? [] : Self.names(dnsSearchDomains),
+            dnsOptions: noDNS ? [] : Self.names(dnsOptions),
+            dnsDomain: noDNS ? nil : optional(dnsDomain),
+            noDNS: noDNS,
+            capAdd: Self.names(capAdd).map { $0.uppercased() },
+            capDrop: Self.names(capDrop).map { $0.uppercased() },
+            ulimits: ulimitWords,
+            kernelArgs: kernelArgWords
         ))
+    }
+
+    /// Words in `text` split at spaces and commas, for names and addresses.
+    static func names(_ text: String) -> [String] {
+        text.split(whereSeparator: { $0.isWhitespace || $0 == "," }).map(String.init)
+    }
+
+    /// `nofile=1024` or `nofile=1024:4096`; the system checks the type's name.
+    static func isUlimit(_ text: String) -> Bool {
+        text.range(of: #"^[A-Za-z_]+=(-1|\d+|unlimited)(:(-1|\d+|unlimited))?$"#, options: .regularExpression) != nil
+    }
+
+    /// `64M`, `1G`, `512m`, `1.5GB` or a plain number of bytes.
+    static func isSize(_ text: String) -> Bool {
+        text.range(of: #"^\d+(\.\d+)?\s*([KMGTPkmgtp]i?[Bb]?)?$"#, options: .regularExpression) != nil
+    }
+
+    /// A DNS label or dotted name, as a network alias has to be.
+    static func isHostName(_ text: String) -> Bool {
+        text.count <= 253
+            && text.range(of: #"^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$"#,
+                          options: .regularExpression) != nil
     }
 }
 
@@ -334,6 +469,8 @@ enum ContainerRunDraftError: Error, Equatable, Sendable {
     case missingImage, invalidImage, invalidName, nameInUse(String), unbalancedQuotes
     case invalidEnvironment, invalidLabels, invalidPort(String)
     case invalidMount(String), mountSourceNotFound(String), noSSHAgent
+    case envFileNotFound(String), invalidTmpfs(String), invalidUlimit(String)
+    case invalidShmSize(String), invalidAlias(String)
 
     var message: String {
         switch self {
@@ -348,6 +485,11 @@ enum ContainerRunDraftError: Error, Equatable, Sendable {
         case .invalidMount(let mount): "“\(mount)” isn't a mount: give a folder or volume name, and an absolute path inside."
         case .mountSourceNotFound(let path): "\(path) doesn't exist."
         case .noSSHAgent: "No SSH agent is running for Container to forward."
+        case .envFileNotFound(let path): "The environment file \(path) doesn't exist."
+        case .invalidTmpfs(let mount): "“\(mount)” isn't a tmpfs mount: give an absolute path, optionally with :options."
+        case .invalidUlimit(let limit): "“\(limit)” isn't a limit: use type=soft or type=soft:hard, e.g. nofile=1024:4096."
+        case .invalidShmSize(let size): "“\(size)” isn't a size, e.g. 64M or 1G."
+        case .invalidAlias(let alias): "“\(alias)” isn't a network alias: use letters, digits, - and dots."
         }
     }
 }

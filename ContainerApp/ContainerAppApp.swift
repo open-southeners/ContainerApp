@@ -58,6 +58,8 @@ struct ContainerAppApp: App {
             model.stopNotifier = notifier
             model.completionNotifier = notifier
             model.checksImageUpdatesInBackground = true
+            // Demo names stay out of Spotlight.
+            model.indexesContainersInSpotlight = !demo
             model.startLivePolling()
             // Missing tools open the setup window; updates are offered once per app version.
             if !demo {
@@ -110,6 +112,7 @@ struct ContainerAppApp: App {
                 Button("Find") { model.requestSearchFocus() }
                     .keyboardShortcut("f")
             }
+            GoCommands(model: model)
         }
 
         Settings {

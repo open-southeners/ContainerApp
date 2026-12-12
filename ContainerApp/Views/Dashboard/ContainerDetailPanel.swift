@@ -37,6 +37,17 @@ struct ContainerDetailPanel: View {
                 // The name gets its width first; the controls drop to icons before it truncates.
                 .layoutPriority(1)
 
+                let pinned = model.isPinned(container)
+                Button {
+                    model.togglePin(container)
+                } label: {
+                    Image(systemName: pinned ? "pin.fill" : "pin")
+                        .foregroundStyle(pinned ? Color.accentColor : Color.secondary)
+                }
+                .buttonStyle(.borderless)
+                .help(pinned ? "Unpin from the menu bar" : "Pin to the top of the menu bar, with a notice when it starts or stops outside Container")
+                .accessibilityLabel(pinned ? "Unpin" : "Pin")
+
                 // State badge
                 DetailBadge(title: container.state.displayName, systemImage: container.state.systemImage, color: container.state.color)
 

@@ -42,6 +42,8 @@ struct ContainerContentView: View {
             }
             .searchable(text: $model.composeSearchText, placement: .toolbar, prompt: "Search Projects")
             .searchFocused($isSearchFocused)
+        case .system:
+            SystemPageView()
         default:
             SystemStatusGate {
                 containerListContent(model: model)
@@ -150,6 +152,16 @@ struct ContainerContentView: View {
                                 model.detailTab = .overview
                             } label: {
                                 Label("Inspect", systemImage: "magnifyingglass")
+                            }
+
+                            Button {
+                                model.togglePin(container)
+                            } label: {
+                                if model.isPinned(container) {
+                                    Label("Unpin from Menu Bar", systemImage: "pin.slash")
+                                } else {
+                                    Label("Pin to Menu Bar", systemImage: "pin")
+                                }
                             }
 
                             Divider()

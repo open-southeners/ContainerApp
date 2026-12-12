@@ -13,7 +13,9 @@ final class ComposeProjectStore: @unchecked Sendable {
 
     // MARK: - Configuration
 
-    private let defaults: UserDefaults
+    /// Also holds the app's other per-user lists (pinned containers, how images were
+    /// built), so tests and demo mode keep those apart from the real ones too.
+    let defaults: UserDefaults
     private static let key = "composeProjectPaths"
     private static let profilesKey = "composeActiveProfiles"
 

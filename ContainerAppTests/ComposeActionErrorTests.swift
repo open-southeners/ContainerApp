@@ -330,6 +330,14 @@ private final class FailingStopMockRuntime: ContainerRuntime {
         try await inner.checkImageUpdate(reference: reference, allowKeychainPrompt: allowKeychainPrompt)
     }
 
+    func systemInfo() async throws -> ContainerSystemInfo {
+        try await inner.systemInfo()
+    }
+
+    func systemLogs(last window: SystemLogWindow) async throws -> [SystemLogEntry] {
+        try await inner.systemLogs(last: window)
+    }
+
     func recreateContainer(
         id: String, pullFirst: Bool,
         phase: @escaping @Sendable (ContainerRecreation.Phase) -> Void,

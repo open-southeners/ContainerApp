@@ -485,6 +485,44 @@ extension ContainerAPIRuntimeIntegrationTests {
         #expect(inspection.json.contains("GREETING=recreated"))
         #expect(inspection.json.contains("com.opensoutheners.test"))
     }
+
+    @Test("runContainer can create without starting, with advanced options", .timeLimit(.minutes(3)))
+    func createOnlyWithAdvancedOptions() async throws {
+        let runtime = ContainerAPIRuntime()
+        let name = uniqueContainerName(suffix: "create")
+        defer { runCLI(["delete", "--force", name]) }
+        var request = ContainerRunRequest(image: "alpine:latest", name: name, arguments: ["sleep", "300"])
+        request.startAfterCreate = false
+        request.tmpfs = ["/scratch:size=16m"]
+        request.ulimits = ["nofile=1024:2048"]
+        request.capDrop = ["CAP_NET_RAW"]
+        request.dnsSearchDomains = ["example.test"]
+        request.networkAliases = ["created-alias"]
+        request.shmSize = "32M"
+        _ = try await runtime.runContainer(request) { _ in }
+
+        let created = try #require(try await runtime.listContainers().first { $0.id == name })
+        #expect(created.state != .running)
+        let json = try await runtime.inspect(id: name).json
+        #expect(json.contains("/scratch"))
+        #expect(json.contains("example.test"))
+        #expect(json.contains("created-alias"))
+
+        try await runtime.start(id: name)
+        let started = try #require(try await runtime.listContainers().first { $0.id == name })
+        #expect(started.state == .running)
+    }
+
+    @Test("systemInfo and systemLogs read the running system", .timeLimit(.minutes(1)))
+    func systemPage() async throws {
+        let runtime = ContainerAPIRuntime()
+        let info = try await runtime.systemInfo()
+        #expect(!info.servicesVersion.isEmpty)
+        #expect(info.properties.contains("[vminit]"))
+        #expect(info.kernelVersion != nil)
+        // Reading the log works even when it's quiet; only check it doesn't fail.
+        _ = try await runtime.systemLogs(last: .fiveMinutes)
+    }
 }
 
 /// Collects progress steps from the runtime's threads.

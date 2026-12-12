@@ -259,6 +259,38 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   `ContainerConfiguration` with the new image descriptor → stop → delete → create → start,
   re-creating the original when create fails; only the pull can be cancelled. `--rm` and
   `--kernel-arg` aren't in the stored configuration, so they don't carry over.
+- **Pinned containers** (`PinnedContainers`, `PinnedChangeWatcher`) — ids in UserDefaults
+  `pinnedContainers`, shown first in the menu bar. The live poll reports a pinned container's
+  start or stop the app didn't make; every app-made start/stop/delete/recreate/Compose command
+  goes through `expectChange(of:)`, which feeds both this watcher and `ContainerStopWatcher`
+  (use it, not `stopWatcher.expectStop`, for new actions). A pinned stop isn't posted when the
+  unexpected-stop notice already covers it. Toggle `notifyPinnedChanges` (on by default).
+- **Rebuild** (`ImageBuildRecipes`) — each successful build's `ImageBuildRequest` (Codable) is
+  kept by every reference it tagged, JSON in UserDefaults `imageBuildRecipes`; `rebuild(_:)`
+  checks the folder, Dockerfile and secret files still exist, `ImageBuildDraft(request:)` fills
+  the form for Edit Build…. Pins and recipes live in `ComposeProjectStore.defaults`, so tests
+  and demo mode keep their own.
+- **Command palette and Go menu** (`CommandPalette`, `CommandPaletteView`, `GoCommands`) —
+  `commands(for:)` builds the list from the model's state, `filter` ranks it (title start, word
+  start, inside a word, keywords; every query word must match), and
+  `ContainersViewModel.perform(_:)` runs an action; Settings, Pull Image and Add Compose Project
+  need the window and are handled by the view. ⌘1… follow `SidebarGroup` order.
+- **Container Shortcuts and Spotlight** (`Intents/ContainerIntents.swift`) — `ContainerEntity`
+  (`IndexedEntity`, name + image) with an `EntityStringQuery` over the model; Start/Stop share
+  `StartContainerIntent.outcome`, and `OpenContainerIntent` is the entity's `OpenIntent`.
+  `updateSpotlightIndex()` runs after each refresh only when `indexesContainersInSpotlight`
+  (set at launch, never in tests or demo mode) and the names or images changed.
+- **System page** (`SystemPageView`, `ContainerAPIRuntime+System.swift`) — `systemInfo()` is the
+  health ping, the default kernel and the running config rendered with the library's
+  `Output.renderTOML` (what `container system property list` prints); `systemLogs(last:)` runs
+  `/usr/bin/log show --style ndjson --info --last <5m|1h|1d> --predicate "subsystem =
+  'com.apple.container'"` like `container system logs`, parsed by `SystemLogParser` (newest
+  2,000 kept).
+- **Advanced run options** — `ContainerRunRequest` also carries `--env-file`, `--tmpfs`,
+  `--shm-size`, DNS flags / `--no-dns`, `--cap-add/--cap-drop`, `--ulimit`, `--kernel-arg`, and
+  `startAfterCreate` (false = `container create`). Network aliases go on the first `--network`
+  value as `,alias=…`, on `default` when no network was chosen (`networkSpecs`). The form only
+  checks shapes; the library's parsers check the rest when it runs.
 - **Disk usage and DNS** (Settings → Storage / DNS) — `diskUsage()` maps `ClientDiskUsage.get()`
   (`container system df`). DNS domains are listed by reading `/etc/resolver/containerization.*`
   (no privileges needed); create/delete run `container system dns create|delete` as an

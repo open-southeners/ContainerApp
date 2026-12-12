@@ -101,7 +101,13 @@ protocol CompletionNotifying: AnyObject {
 protocol StopNotifying: AnyObject {
     /// Whether the user turned these notifications on in Settings.
     var isEnabled: Bool { get }
+    /// Whether pinned containers' starts and stops are notified (Settings).
+    var notifiesPinnedChanges: Bool { get }
     func post(_ notices: [StopNotice])
+}
+
+extension StopNotifying {
+    var notifiesPinnedChanges: Bool { false }
 }
 
 /// Posts `StopNotice`s and `CompletionNotice`s through the Notification Center and
@@ -125,6 +131,8 @@ final class AppNotifier: NSObject, StopNotifying, CompletionNotifying {
     private var center: UNUserNotificationCenter { .current() }
 
     var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
+
+    var notifiesPinnedChanges: Bool { PinnedContainers.notifies() }
 
     /// Whether finished tasks are announced as notifications (Settings; on unless turned off).
     static var completionsEnabled: Bool {
