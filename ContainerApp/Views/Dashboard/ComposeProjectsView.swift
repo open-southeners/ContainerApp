@@ -98,19 +98,12 @@ struct ComposeProjectsView: View {
                     EmptyStateView(
                         title: "No Compose Projects",
                         systemImage: "square.stack.3d.up",
-                        description: "Add a docker-compose.yml to get started."
+                        description: "Add a compose file with the + button in the toolbar, or drop one here."
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    // Footer button — always visible even when the list is empty.
-                    .safeAreaInset(edge: .bottom) {
-                        addProjectButton
-                    }
                 } else if model.composeProjectRows.isEmpty {
                     ContentUnavailableView.search(text: model.composeSearchText)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .safeAreaInset(edge: .bottom) {
-                            addProjectButton
-                        }
                 } else {
                     Table(model.composeProjectRows, selection: $model.selectedComposeProjectID, sortOrder: $model.composeSortOrder) {
                         // Status: aggregate dot/icon for the project.
@@ -177,9 +170,6 @@ struct ComposeProjectsView: View {
                             model.selectedComposeProjectID = id
                         }
                     }
-                    .safeAreaInset(edge: .bottom) {
-                        addProjectButton
-                    }
                 }
             }
 
@@ -212,22 +202,6 @@ struct ComposeProjectsView: View {
         } message: {
             Text("Removes the project from this list only. Containers and files are not touched.")
         }
-    }
-
-    // MARK: Add Project button
-
-    private var addProjectButton: some View {
-        HStack {
-            Button {
-                presentAddProjectPanel()
-            } label: {
-                Label("Add Project…", systemImage: "plus")
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            Spacer()
-        }
-        .background(.bar)
     }
 
     // MARK: Row helpers
@@ -292,11 +266,13 @@ struct ComposeProjectsView: View {
         guard let project = projectToRemove else { return "Remove Project?" }
         return "Remove \"\(project.displayName)\"?"
     }
+}
 
-    // MARK: Add project panel
-
-    /// Presents an `NSOpenPanel` for selecting a compose YAML file and registers it.
-    private func presentAddProjectPanel() {
+/// The open panel behind the toolbar's Add Project button.
+@MainActor
+enum ComposeProjectPanel {
+    /// Asks for a compose file and registers it as a project.
+    static func add(model: ContainersViewModel) {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false

@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The **volume and network details** panels now look like the image and container panels: In Use and Built-in badges in the header, and details in grouped sections. Click a value to copy it (name, subnet, gateway), show a volume's disk image in Finder, or jump to a container that uses it.
+- **Add Project** on the Compose page is now a **+** button in the toolbar, like New Volume and New Network on their pages, instead of a button under the project list.
 
 ### Fixed
 

@@ -101,6 +101,15 @@ struct ContainersDashboardView: View {
                     .disabled(model.systemStatus != .running || model.imageTransfer != nil)
                 }
 
+                if model.sidebarSelection == .compose {
+                    Button {
+                        ComposeProjectPanel.add(model: model)
+                    } label: {
+                        Label("Add Project", systemImage: "plus")
+                    }
+                    .help("Add a compose file as a project")
+                }
+
                 if model.sidebarSelection == .volumes {
                     Button {
                         isCreatingVolume = true
