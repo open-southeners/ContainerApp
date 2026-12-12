@@ -330,6 +330,26 @@ final class ContainersViewModel {
     /// The last notice being prepared (log lines read, then posted); tests await it.
     @ObservationIgnored private(set) var stopNoticeTask: Task<Void, Never>?
 
+    // MARK: Finished-task notices
+
+    /// Posts the results of long tasks as notifications while the app is in the
+    /// background; nil (as in tests) always uses the banners.
+    @ObservationIgnored var completionNotifier: (any CompletionNotifying)?
+
+    /// Shows a finished task's result: as a notification when Container is in the
+    /// background and may post one, else in `banner`. A posted result clears the
+    /// banner, so an older one doesn't linger on the page.
+    private func report(
+        _ notice: CompletionNotice,
+        in banner: ReferenceWritableKeyPath<ContainersViewModel, String?>
+    ) async {
+        if let notifier = completionNotifier, await notifier.deliver(notice) {
+            self[keyPath: banner] = nil
+        } else {
+            self[keyPath: banner] = notice.body
+        }
+    }
+
     init(
         runtime: some ContainerRuntime,
         composeRuntime: some ComposeRuntime = ContainerComposeCLIRuntime(),
@@ -1354,6 +1374,7 @@ final class ContainersViewModel {
     func recreate(_ container: ContainerSummary, pullFirst: Bool) async -> String? {
         guard containerRecreation == nil else { return "Another container is being recreated." }
         let id = container.id
+        completionNotifier?.prepare()
         containerRecreation = ContainerRecreation(id: id, phase: pullFirst ? .pulling : .preparing)
         defer { containerRecreation = nil }
         stopWatcher.expectStop(of: [id])
@@ -1383,7 +1404,12 @@ final class ContainersViewModel {
            let check = try? await runtime.checkImageUpdate(reference: reference, allowKeychainPrompt: true) {
             imageUpdateChecks[reference] = check
         }
-        imageActionResult = "Recreated \(container.name) with the latest \(container.image)"
+        await report(CompletionNotice(
+            identifier: "recreated-\(id)",
+            title: "Container recreated",
+            body: "Recreated \(container.name) with the latest \(container.image)",
+            containerID: id
+        ), in: \.imageActionResult)
         return nil
     }
 
@@ -1506,6 +1532,7 @@ final class ContainersViewModel {
     /// Dangling images go last through `pruneImages()`, which reports the space it
     /// actually reclaimed.
     func prune(_ preview: PrunePreview) async {
+        completionNotifier?.prepare()
         var result = PruneResult()
         var failed: [String] = []
         var deletedContainers: Set<String> = []
@@ -1581,9 +1608,29 @@ final class ContainersViewModel {
         if selectedNetwork == nil { selectedNetworkName = nil }
         if selectedImage == nil { selectedImageID = nil }
         // After the refresh, which clears `errorMessage` when it succeeds.
-        pruneSummary = result.isEmpty ? nil : result.summary
+        if result.isEmpty {
+            pruneSummary = nil
+        } else {
+            await report(CompletionNotice(
+                identifier: "prune",
+                title: "Prune finished",
+                body: result.summary,
+                section: Self.pruneSection(preview.kind)
+            ), in: \.pruneSummary)
+        }
         if !failed.isEmpty {
             errorMessage = "Couldn't delete \(failed.joined(separator: ", "))."
+        }
+    }
+
+    /// The page that lists what a prune of `kind` deleted from.
+    nonisolated static func pruneSection(_ kind: PruneKind) -> SidebarSection {
+        switch kind {
+        case .stoppedContainers: .stopped
+        case .unusedVolumes: .volumes
+        case .unusedNetworks: .networks
+        case .danglingImages, .unusedImages: .images
+        case .everything: .all
         }
     }
 
@@ -1637,7 +1684,7 @@ final class ContainersViewModel {
             try await self.runtime.pullImage(reference: reference, progress: progress)
         }
         guard let pulled else { return false }
-        imageActionResult = "Pulled \(Self.shortReference(pulled))"
+        await report(imageNotice("pull", "Pull finished", "Pulled \(Self.shortReference(pulled))"), in: \.imageActionResult)
         await refresh()
         selectedImageID = images.first { $0.reference == pulled }?.id
         return true
@@ -1671,7 +1718,7 @@ final class ContainersViewModel {
             try await self.runtime.pushImage(reference: image.reference, progress: progress)
         }
         guard pushed != nil else { return false }
-        imageActionResult = "Pushed \(Self.shortReference(image.reference))"
+        await report(imageNotice("push", "Push finished", "Pushed \(Self.shortReference(image.reference))"), in: \.imageActionResult)
         return true
     }
 
@@ -1684,7 +1731,7 @@ final class ContainersViewModel {
         }
         guard saved != nil else { return false }
         let names = images.count == 1 ? Self.shortReference(images[0].reference) : "\(images.count) images"
-        imageActionResult = "Saved \(names) to \(url.lastPathComponent)"
+        await report(imageNotice("save", "Save finished", "Saved \(names) to \(url.lastPathComponent)"), in: \.imageActionResult)
         return true
     }
 
@@ -1695,11 +1742,12 @@ final class ContainersViewModel {
             try await self.runtime.loadImages(from: url, progress: progress)
         }
         guard let loaded else { return false }
-        imageActionResult = switch loaded.count {
+        let summary = switch loaded.count {
         case 0: "\(url.lastPathComponent) held no images"
         case 1: "Loaded \(Self.shortReference(loaded[0]))"
         default: "Loaded \(loaded.count) images from \(url.lastPathComponent)"
         }
+        await report(imageNotice("load", "Load finished", summary), in: \.imageActionResult)
         await refresh()
         if let first = loaded.first { selectedImageID = images.first { $0.reference == first }?.id }
         return true
@@ -1712,6 +1760,7 @@ final class ContainersViewModel {
         _ work: @escaping @Sendable (@escaping ImageProgressHandler) async throws -> T
     ) async -> T? {
         guard imageTransfer == nil else { return nil }
+        completionNotifier?.prepare()
         let id = UUID()
         imageTransfer = ImageTransfer(id: id, title: title)
         defer { if imageTransfer?.id == id { imageTransfer = nil } }
@@ -1729,6 +1778,11 @@ final class ContainersViewModel {
             handle(error)
             return nil
         }
+    }
+
+    /// A finished image task's notice, opening the Images page when clicked.
+    private func imageNotice(_ kind: String, _ title: String, _ body: String) -> CompletionNotice {
+        CompletionNotice(identifier: "image-\(kind)", title: title, body: body, section: .images)
     }
 
     /// `docker.io/library/nginx:latest` → `nginx:latest`, as the Images page shows names.
@@ -1808,10 +1862,16 @@ final class ContainersViewModel {
 
     /// Opens what a widget's or notification's link points to:
     /// `container-app://container/<id>` selects that container (on the detail tab
-    /// named by `?tab=`, e.g. `logs`); `container-app://dashboard` just shows the
-    /// dashboard.
+    /// named by `?tab=`, e.g. `logs`); `container-app://dashboard/<page>` shows that
+    /// sidebar page (e.g. `images`); `container-app://dashboard` just shows the dashboard.
     func open(_ url: URL) {
-        guard url.scheme == WidgetShared.urlScheme, url.host() == "container" else { return }
+        guard url.scheme == WidgetShared.urlScheme else { return }
+        if url.host() == "dashboard" {
+            let page = url.path(percentEncoded: false).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            if let section = SidebarSection(rawValue: page) { sidebarSelection = section }
+            return
+        }
+        guard url.host() == "container" else { return }
         let id = url.path(percentEncoded: false).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard !id.isEmpty else { return }
         showContainer(id: id)
@@ -2230,6 +2290,7 @@ final class ContainersViewModel {
     @discardableResult
     func buildImage(_ request: ImageBuildRequest) async -> String? {
         guard imageBuild?.isRunning != true else { return nil }
+        completionNotifier?.prepare()
         let id = UUID()
         imageBuild = ImageBuild(id: id, request: request)
         // Events arrive on the builder's threads; a stream keeps them in order.
@@ -2259,7 +2320,7 @@ final class ContainersViewModel {
         switch result {
         case .success(let reference):
             imageBuild?.status = .succeeded(reference: reference)
-            imageActionResult = "Built \(Self.shortReference(reference))"
+            await report(imageNotice("build", "Build finished", "Built \(Self.shortReference(reference))"), in: \.imageActionResult)
             errorMessage = nil
             await refresh()
             sidebarSelection = .images

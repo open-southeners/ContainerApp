@@ -308,10 +308,19 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   with the last: running → stopped or gone is an unexpected stop unless the app stopped, killed or
   deleted it, stopped the system, or ran a Compose command on its project in the last 120 s
   (`expectStop`/`expectSystemStop`, called before the runtime call). The apiserver keeps no exit
-  code or stop time, so terminal stops count too. `StopNotifier` posts `StopNotice`s (with the
+  code or stop time, so terminal stops count too. `AppNotifier` posts `StopNotice`s (with the
   last 3 log lines) through `UNUserNotificationCenter`, only when the Settings toggle
   (`notifyUnexpectedStops`) is on; its buttons open `container-app://container/<id>?tab=logs`
   or start the container. Not created while hosting tests.
+- **Finished-task notices** — prune, pull, push, save, load, build and recreate results go
+  through `ContainersViewModel.report(_:in:)`: `AppNotifier.deliver` posts a `CompletionNotice`
+  only while the app isn't active, the Settings toggle (`notifyFinishedTasks`, on by default) is
+  on and notifications are authorized (`CompletionNotice.shouldPost`), and the banner
+  (`pruneSummary` / `imageActionResult`) is cleared; otherwise the banner shows it. Tag, errors,
+  progress banners and `fileDropNotice` always stay in the window. `prepare()` asks for
+  permission when such a task starts. Clicks open `container-app://dashboard/<page>` or
+  `container-app://container/<id>`. `completionNotifier` is nil while hosting tests, so tests see
+  the banners.
 - **Menu bar label** — `MenuBarLabel` renders the icon, count, sparkline and RAM into one
   template `NSImage` with `ImageRenderer`, because `MenuBarExtra` labels only reliably draw
   a single image and text.

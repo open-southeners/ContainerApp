@@ -45,6 +45,57 @@ struct StopNotice: Equatable, Sendable {
     }
 }
 
+/// What a notification about a finished long task (prune, pull, push, save, load,
+/// build, recreate) says. It replaces the page's result banner while Container is in
+/// the background.
+struct CompletionNotice: Equatable, Sendable {
+    /// Reused per kind of task, so a newer result replaces the older one.
+    var identifier: String
+    var title: String
+    /// The same text the banner would show, e.g. "Pulled nginx:latest".
+    var body: String
+    /// Opened when the notice is clicked: `container-app://dashboard/<page>` or
+    /// `container-app://container/<id>`.
+    var link: URL?
+
+    /// A notice whose click opens the dashboard at `section`.
+    init(identifier: String, title: String, body: String, section: SidebarSection) {
+        self.identifier = identifier
+        self.title = title
+        self.body = body
+        self.link = URL(string: "\(WidgetShared.urlScheme)://dashboard/\(section.rawValue)")
+    }
+
+    /// A notice whose click selects the container `containerID`.
+    init(identifier: String, title: String, body: String, containerID: String) {
+        self.identifier = identifier
+        self.title = title
+        self.body = body
+        var components = URLComponents()
+        components.scheme = WidgetShared.urlScheme
+        components.host = "container"
+        components.path = "/" + containerID
+        self.link = components.url
+    }
+
+    /// Whether to post the notice rather than show the banner: only while Container
+    /// isn't the active app (someone looking at the window sees the banner), with the
+    /// Settings toggle on and notifications allowed.
+    static func shouldPost(isEnabled: Bool, isAppActive: Bool, isAuthorized: Bool) -> Bool {
+        isEnabled && !isAppActive && isAuthorized
+    }
+}
+
+/// Posts notices about finished tasks; nil in tests, where results go to the banners.
+@MainActor
+protocol CompletionNotifying: AnyObject {
+    /// Asks macOS for permission, once, as a long task starts (the user is there to answer).
+    func prepare()
+    /// Posts `notice` when `CompletionNotice.shouldPost` allows it; false means the
+    /// caller shows its banner instead.
+    func deliver(_ notice: CompletionNotice) async -> Bool
+}
+
 /// Posts notices about unexpected stops; tests use a recorder instead.
 @MainActor
 protocol StopNotifying: AnyObject {
@@ -53,16 +104,20 @@ protocol StopNotifying: AnyObject {
     func post(_ notices: [StopNotice])
 }
 
-/// Posts `StopNotice`s through the Notification Center and handles their buttons.
+/// Posts `StopNotice`s and `CompletionNotice`s through the Notification Center and
+/// handles their clicks and buttons. One object, because the center has one delegate.
 @MainActor
-final class StopNotifier: NSObject, StopNotifying {
-    /// UserDefaults key of the Settings toggle; off by default.
+final class AppNotifier: NSObject, StopNotifying, CompletionNotifying {
+    /// UserDefaults key of the Settings toggle for stop notices; off by default.
     static let enabledKey = "notifyUnexpectedStops"
+    /// UserDefaults key of the Settings toggle for finished tasks; on by default.
+    static let completionsEnabledKey = "notifyFinishedTasks"
 
     private static let containerCategory = "container-stopped"
     private static let showLogsAction = "show-logs"
     private static let startAction = "start"
     nonisolated private static let containerIDKey = "containerID"
+    nonisolated private static let linkKey = "link"
 
     /// Starts the container with this id (the notice's Start button).
     var onStart: (String) -> Void = { _ in }
@@ -70,6 +125,11 @@ final class StopNotifier: NSObject, StopNotifying {
     private var center: UNUserNotificationCenter { .current() }
 
     var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
+
+    /// Whether finished tasks are announced as notifications (Settings; on unless turned off).
+    static var completionsEnabled: Bool {
+        UserDefaults.standard.object(forKey: completionsEnabledKey) as? Bool ?? true
+    }
 
     override init() {
         super.init()
@@ -105,6 +165,37 @@ final class StopNotifier: NSObject, StopNotifying {
         }
     }
 
+    func prepare() {
+        guard Self.completionsEnabled else { return }
+        Task {
+            guard await center.notificationSettings().authorizationStatus == .notDetermined else { return }
+            _ = await Self.requestAuthorization()
+        }
+    }
+
+    func deliver(_ notice: CompletionNotice) async -> Bool {
+        // Cheap checks first: no need to ask the center while the app is in front.
+        guard Self.completionsEnabled, !NSApp.isActive else { return false }
+        let status = await center.notificationSettings().authorizationStatus
+        let authorized = status == .authorized || status == .provisional
+        // The app may have come forward while asking.
+        guard CompletionNotice.shouldPost(isEnabled: true, isAppActive: NSApp.isActive, isAuthorized: authorized)
+        else { return false }
+        let content = UNMutableNotificationContent()
+        content.title = notice.title
+        content.body = notice.body
+        content.sound = .default
+        if let link = notice.link {
+            content.userInfo = [Self.linkKey: link.absoluteString]
+        }
+        do {
+            try await center.add(UNNotificationRequest(identifier: notice.identifier, content: content, trigger: nil))
+            return true
+        } catch {
+            return false
+        }
+    }
+
     /// The dashboard, at the container's logs when there is one.
     private func open(containerID: String?) {
         var components = URLComponents()
@@ -121,7 +212,11 @@ final class StopNotifier: NSObject, StopNotifying {
         }
     }
 
-    fileprivate func handle(action: String, containerID: String?) {
+    fileprivate func handle(action: String, containerID: String?, link: String?) {
+        if let link, let url = URL(string: link) {
+            if action != UNNotificationDismissActionIdentifier { NSWorkspace.shared.open(url) }
+            return
+        }
         switch action {
         case Self.startAction:
             if let containerID { onStart(containerID) }
@@ -134,7 +229,7 @@ final class StopNotifier: NSObject, StopNotifying {
     }
 }
 
-extension StopNotifier: UNUserNotificationCenterDelegate {
+extension AppNotifier: UNUserNotificationCenterDelegate {
     /// Shows the banner even while the app is active (the menu bar popover is open).
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
@@ -148,7 +243,9 @@ extension StopNotifier: UNUserNotificationCenterDelegate {
         didReceive response: UNNotificationResponse
     ) async {
         let action = response.actionIdentifier
-        let containerID = response.notification.request.content.userInfo[Self.containerIDKey] as? String
-        await handle(action: action, containerID: containerID)
+        let userInfo = response.notification.request.content.userInfo
+        let containerID = userInfo[Self.containerIDKey] as? String
+        let link = userInfo[Self.linkKey] as? String
+        await handle(action: action, containerID: containerID, link: link)
     }
 }

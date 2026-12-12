@@ -64,7 +64,7 @@ private struct GeneralSettingsTab: View {
 
             DockerCompatSection()
 
-            StopNotificationsSection()
+            NotificationsSection()
 
             ImageUpdatesSection()
 
@@ -203,26 +203,18 @@ private struct ImageUpdatesSection: View {
 
 // MARK: - Notifications section
 
-/// The toggle for notices about containers that stop unexpectedly. Turning it on asks
-/// macOS for permission; when that's refused the toggle goes back off and points to
-/// System Settings.
-private struct StopNotificationsSection: View {
-    @AppStorage(StopNotifier.enabledKey) private var isEnabled = false
+/// The toggles for notifications: containers that stop unexpectedly, and long tasks
+/// that finish while Container is in the background. Turning one on asks macOS for
+/// permission; when that's refused the toggle goes back off and points to System Settings.
+private struct NotificationsSection: View {
+    @AppStorage(AppNotifier.enabledKey) private var isEnabled = false
+    @AppStorage(AppNotifier.completionsEnabledKey) private var notifiesFinishedTasks = true
     @State private var isDenied = false
 
     var body: some View {
         Section {
-            Toggle("Notify when a container stops unexpectedly", isOn: Binding(
-                get: { isEnabled },
-                set: { newValue in
-                    guard newValue else { isEnabled = false; return }
-                    Task {
-                        let granted = await StopNotifier.requestAuthorization()
-                        isDenied = !granted
-                        isEnabled = granted
-                    }
-                }
-            ))
+            Toggle("Notify when a container stops unexpectedly", isOn: authorizing($isEnabled))
+            Toggle("Notify when a long task finishes in the background", isOn: authorizing($notifiesFinishedTasks))
             if isDenied {
                 LabeledContent {
                     Button("Open System Settings") {
@@ -240,9 +232,30 @@ private struct StopNotificationsSection: View {
         } header: {
             Text("Notifications")
         } footer: {
-            Text("Tells you when a running container stops and Container didn't stop it, with its last log lines. Stops made from a terminal (`container stop`, `container-compose down`) look the same and are reported too.")
+            Text("""
+                Stops: tells you when a running container stops and Container didn't stop it, with its last \
+                log lines. Stops made from a terminal (`container stop`, `container-compose down`) look the \
+                same and are reported too. Long tasks: prunes, pulls, pushes, saves, loads, builds and \
+                recreates that finish while you're in another app are reported here instead of in the \
+                page's banner.
+                """)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    /// Asks for permission when `value` is turned on, and leaves it off when refused.
+    private func authorizing(_ value: Binding<Bool>) -> Binding<Bool> {
+        Binding(
+            get: { value.wrappedValue },
+            set: { newValue in
+                guard newValue else { value.wrappedValue = false; return }
+                Task {
+                    let granted = await AppNotifier.requestAuthorization()
+                    isDenied = !granted
+                    value.wrappedValue = granted
+                }
+            }
+        )
     }
 }
 

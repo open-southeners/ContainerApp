@@ -51,11 +51,12 @@ struct ContainerAppApp: App {
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
             // Set up before launch finishes, so a click on a notice that launched the
             // app still reaches it.
-            let notifier = StopNotifier()
+            let notifier = AppNotifier()
             notifier.onStart = { [weak model] id in
                 Task { await model?.start(id: id) }
             }
             model.stopNotifier = notifier
+            model.completionNotifier = notifier
             model.checksImageUpdatesInBackground = true
             model.startLivePolling()
             // Missing tools open the setup window; updates are offered once per app version.
