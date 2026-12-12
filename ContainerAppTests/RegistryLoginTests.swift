@@ -34,9 +34,9 @@ struct RegistryHostTests {
     func signInHints() {
         let missing = "HTTP request to https://ghcr.io/v2/o/i/manifests/latest failed with response: 401 Unauthorized. "
             + "Reason: access denied or wrong credentials, no credentials found for host ghcr.io"
-        #expect(RegistryLoginErrors.withSignInHint(missing).hasSuffix("Sign in to ghcr.io in Settings → Registries."))
+        #expect(RegistryLoginErrors.withSignInHint(missing).hasSuffix("Sign in to ghcr.io in Settings → Network."))
         let wrong = "HTTP request to https://quay.io/v2/o/i/manifests/1 failed with response: 401 Unauthorized. Reason: Unknown"
-        #expect(RegistryLoginErrors.withSignInHint(wrong).hasSuffix("Check this registry's login in Settings → Registries."))
+        #expect(RegistryLoginErrors.withSignInHint(wrong).hasSuffix("Check this registry's login in Settings → Network."))
         #expect(RegistryLoginErrors.withSignInHint("image not found") == "image not found")
     }
 

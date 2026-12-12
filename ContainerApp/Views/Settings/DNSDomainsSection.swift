@@ -1,15 +1,14 @@
 import SwiftUI
 
-/// Settings → DNS: the local DNS domains this Mac resolves container names under
-/// (`container system dns`), and which one new containers get a name in. Adding and
+/// Settings → Network → Local DNS Domains: the domains this Mac resolves container names
+/// under (`container system dns`), and which one new containers get a name in. Adding and
 /// deleting a domain asks for an administrator password; the default is saved to
 /// `config.toml` and applies when the container system restarts.
-struct DNSSettingsTab: View {
+struct DNSDomainsSection: View {
     @Environment(ContainersViewModel.self) private var model
 
     @State private var newDomain = ""
     @State private var domainToDelete: String?
-    @State private var confirmingRestart = false
 
     private var trimmedDomain: String {
         newDomain.trimmingCharacters(in: .whitespaces).lowercased()
@@ -18,18 +17,9 @@ struct DNSSettingsTab: View {
     private var defaultDomain: String? { model.systemSettings?.localDNSDomain }
 
     var body: some View {
-        Form {
-            domainsSection
-            if model.systemSettings?.hasUnappliedChanges == true {
-                restartSection
-            }
-        }
-        .formStyle(.grouped)
-        .task {
+        domainsSection
+            .task {
             await model.loadDNSDomains()
-        }
-        .task(id: model.systemStatus) {
-            if model.systemSettings == nil { await model.loadSystemSettings() }
         }
         .confirmationDialog(
             "Delete the domain “\(domainToDelete ?? "")”?",
@@ -47,11 +37,6 @@ struct DNSSettingsTab: View {
             Text(domainToDelete == defaultDomain
                  ? "It's the default domain: container names under it stop resolving on this Mac. macOS asks for an administrator password."
                  : "Container names under it stop resolving on this Mac. macOS asks for an administrator password.")
-        }
-        .confirmationDialog("Restart the container system?", isPresented: $confirmingRestart) {
-            Button("Restart", role: .destructive) { Task { await model.restartSystem() } }
-        } message: {
-            Text("Running containers are stopped. The container system uses the new default domain when it starts again.")
         }
     }
 
@@ -98,18 +83,6 @@ struct DNSSettingsTab: View {
         } footer: {
             Text(footerText)
                 .foregroundStyle(.secondary)
-        }
-    }
-
-    private var restartSection: some View {
-        Section {
-            HStack {
-                Label("Restart the container system to apply your changes.", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                Spacer()
-                Button("Restart Container System…") { confirmingRestart = true }
-                    .disabled(model.isLoading)
-            }
         }
     }
 

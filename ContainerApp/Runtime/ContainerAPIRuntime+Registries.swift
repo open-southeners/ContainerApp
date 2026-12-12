@@ -96,10 +96,10 @@ enum RegistryLoginErrors {
     static func withSignInHint(_ message: String) -> String {
         if let range = message.range(of: "no credentials found for host ") {
             let host = message[range.upperBound...].prefix { !$0.isWhitespace && $0 != "," && $0 != ")" }
-            return message + " Sign in to \(host) in Settings → Registries."
+            return message + " Sign in to \(host) in Settings → Network."
         }
         if message.contains("401 Unauthorized") {
-            return message + " Check this registry's login in Settings → Registries."
+            return message + " Check this registry's login in Settings → Network."
         }
         return message
     }

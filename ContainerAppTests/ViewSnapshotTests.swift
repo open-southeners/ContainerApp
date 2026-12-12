@@ -215,17 +215,13 @@ struct ViewSnapshotTests {
         try await snapshot(StorageSettingsTab(), model: model, size: CGSize(width: 620, height: 620), named: "settings-storage")
     }
 
-    @Test("Settings → DNS")
-    func dnsSettings() async throws {
+    @Test("Settings → Network")
+    func networkSettings() async throws {
         let model = try await makeModel(section: .all)
-        try await snapshot(DNSSettingsTab(), model: model, size: CGSize(width: 620, height: 620), named: "settings-dns")
-    }
-
-    @Test("Settings → Registries")
-    func registriesSettings() async throws {
-        let model = try await makeModel(section: .all)
+        await model.loadSystemSettings()
+        await model.loadDNSDomains()
         await model.loadRegistryLogins()
-        try await snapshot(RegistriesSettingsTab(), model: model, size: CGSize(width: 620, height: 420), named: "settings-registries")
+        try await snapshot(NetworkSettingsTab(), model: model, size: CGSize(width: 620, height: 900), named: "settings-network")
     }
 
     // MARK: Harness

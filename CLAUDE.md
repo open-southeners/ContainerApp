@@ -243,7 +243,7 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   lines first, then only what was added after the returned offset (a shorter file starts over,
   `restarted`); a line still being written comes back as `partialLine` and is re-read next time.
   The Logs tab polls every second while visible; the view model keeps at most 5,000 lines.
-- **Registry logins** (Settings → Registries, `ContainerAPIRuntime+Registries.swift`) — mirror
+- **Registry logins** (Settings → Network, `ContainerAPIRuntime+Registries.swift`) — mirror
   `container registry list|login|logout` with the library's `KeychainHelper` (security domain
   `Constants.keychainID`, `com.apple.container.registry`), so the app and the CLI share logins;
   the container system's image service (`container-core-images`) reads them for pulls and
@@ -302,7 +302,7 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   `startAfterCreate` (false = `container create`). Network aliases go on the first `--network`
   value as `,alias=…`, on `default` when no network was chosen (`networkSpecs`). The form only
   checks shapes; the library's parsers check the rest when it runs.
-- **Disk usage and DNS** (Settings → Storage / DNS) — `diskUsage()` maps `ClientDiskUsage.get()`
+- **Disk usage and DNS** (Settings → Storage / Network; the Network tab is `NetworkSettingsTab`: `DNSDomainsSection`, the subnets, `RegistriesSection`) — `diskUsage()` maps `ClientDiskUsage.get()`
   (`container system df`). DNS domains are listed by reading `/etc/resolver/containerization.*`
   (no privileges needed); create/delete run `container system dns create|delete` as an
   administrator through `osascript … with administrator privileges`

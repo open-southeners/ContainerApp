@@ -66,7 +66,7 @@ extension ContainerAPIRuntime {
         if let error = error as? RegistryClient.Error, case .invalidStatus(_, let status, _) = error {
             switch status.code {
             case 401, 403:
-                return "The registry wants a login to answer. Sign in under Settings → Registries."
+                return "The registry wants a login to answer. Sign in under Settings → Network."
             case 404:
                 return "The registry doesn't have this tag."
             default:

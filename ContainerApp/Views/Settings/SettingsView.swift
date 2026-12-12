@@ -7,7 +7,7 @@ import AppKit
 /// logins).
 struct SettingsView: View {
     enum Tab: Hashable {
-        case general, system, storage, dns, registries
+        case general, system, storage, network
     }
 
     @State private var selection: Tab = .general
@@ -23,11 +23,8 @@ struct SettingsView: View {
             SwiftUI.Tab("Storage", systemImage: "internaldrive", value: .storage) {
                 StorageSettingsTab()
             }
-            SwiftUI.Tab("DNS", systemImage: "network", value: .dns) {
-                DNSSettingsTab()
-            }
-            SwiftUI.Tab("Registries", systemImage: "person.badge.key", value: .registries) {
-                RegistriesSettingsTab()
+            SwiftUI.Tab("Network", systemImage: "network", value: .network) {
+                NetworkSettingsTab()
             }
         }
         .frame(minWidth: 560, idealWidth: 620, minHeight: 440, idealHeight: 620)

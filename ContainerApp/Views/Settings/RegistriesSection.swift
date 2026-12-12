@@ -1,48 +1,51 @@
 import SwiftUI
 
-/// Settings → Registries: the registries this Mac is signed in to, like `container
-/// registry list`, with sign-in and sign-out. Logins live in the Keychain items the
+/// Settings → Network → Registries: the default registry and the registries this Mac is
+/// signed in to, like `container registry list`, with sign-in and sign-out. Logins live in the Keychain items the
 /// `container` CLI uses, so signing in here or in Terminal is the same thing, and pulls,
 /// pushes, builds and runs from any of them use it.
-struct RegistriesSettingsTab: View {
+struct RegistriesSection: View {
     @Environment(ContainersViewModel.self) private var model
+    /// `[registry] domain` from config.toml, where names without a registry are pulled from.
+    var defaultRegistry: String?
 
     /// The sign-in sheet's starting values; nil while it's closed.
     @State private var signIn: RegistrySignInSheet.Prefill?
     @State private var loginToRemove: RegistryLogin?
 
     var body: some View {
-        Form {
-            Section {
-                if model.registryLogins.isEmpty {
-                    Text("Not signed in to any registry. Public images need no sign-in.")
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(model.registryLogins) { login in
-                    loginRow(login)
-                }
-                HStack {
-                    Spacer()
-                    Button("Sign In to a Registry…") { signIn = .init() }
-                }
-                if let error = model.registryError {
-                    Label(error, systemImage: "xmark.octagon.fill")
-                        .foregroundStyle(.red)
-                        .font(.footnote)
-                        .textSelection(.enabled)
-                }
-            } header: {
-                Text("Registry Logins")
-            } footer: {
-                Text("""
-                    Pulls, pushes, builds and runs use these to reach private images. They're saved in your \
-                    Keychain, shared with `container registry login`. The first time the container system uses \
-                    a login, macOS may ask to let “container-core-images” use it: choose Always Allow.
-                    """)
+        Section {
+            if let defaultRegistry {
+                LabeledContent("Default registry", value: defaultRegistry)
+            }
+            if model.registryLogins.isEmpty {
+                Text("Not signed in to any registry. Public images need no sign-in.")
                     .foregroundStyle(.secondary)
             }
+            ForEach(model.registryLogins) { login in
+                loginRow(login)
+            }
+            HStack {
+                Spacer()
+                Button("Sign In to a Registry…") { signIn = .init() }
+            }
+            if let error = model.registryError {
+                Label(error, systemImage: "xmark.octagon.fill")
+                    .foregroundStyle(.red)
+                    .font(.footnote)
+                    .textSelection(.enabled)
+            }
+        } header: {
+            Text("Registries")
+        } footer: {
+            Text("""
+                Image names without a registry, like alpine, are pulled from the default registry. \
+                Pulls, pushes, builds and runs use the logins to reach private images. They're saved in your \
+                Keychain, shared with `container registry login`. The first time the container system uses \
+                a login, macOS may ask to let “container-core-images” use it: choose Always Allow.
+                """)
+                .foregroundStyle(.secondary)
         }
-        .formStyle(.grouped)
         .task { await model.loadRegistryLogins() }
         .sheet(item: $signIn) { prefill in
             RegistrySignInSheet(prefill: prefill)

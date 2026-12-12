@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 /// The container system's own settings (`config.toml`): what new containers, the builder
-/// and machines get by default, and the DNS, network and registry defaults. CPU, memory
+/// and machines get by default (network and registry settings are under Settings → Network). CPU, memory
 /// and the on/off settings are edited here and saved to the file; the rest is shown only.
 /// Changes apply when the container system restarts.
 struct ContainerSystemSettingsSections: View {
@@ -14,7 +14,6 @@ struct ContainerSystemSettingsSections: View {
         Group {
             if let settings = model.systemSettings {
                 containersSection(settings.containers)
-                networkSection(settings)
                 builderSection(settings.builder)
                 machinesSection(settings.machines)
                 fileSection(settings)
@@ -48,20 +47,6 @@ struct ContainerSystemSettingsSections: View {
             sectionHeader("Container Defaults")
         } footer: {
             footer("Used by new containers created without --cpus, --memory or DNS options.")
-        }
-    }
-
-    private func networkSection(_ settings: ContainerSystemSettings) -> some View {
-        Section {
-            LabeledContent("Local DNS domain", value: settings.localDNSDomain ?? "None")
-            LabeledContent("Default registry", value: settings.registryDomain)
-            LabeledContent("IPv4 subnet", value: settings.networkSubnet ?? "Automatic")
-            LabeledContent("IPv6 subnet", value: settings.networkSubnetV6 ?? "Automatic")
-        } header: {
-            sectionHeader("Network and Registry")
-        } footer: {
-            footer(settings.localDNSDomain.map { "Containers are reachable from this Mac as <name>.\($0)." }
-                ?? "Image names without a registry, like alpine, are pulled from the default registry.")
         }
     }
 
