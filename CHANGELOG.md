@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The **About** window is quieter: component versions are in smaller grey type without colons, and the line about the linked client and the copyright notice are gone.
 - The image panel's header no longer repeats the tag as a badge: it's already in the reference under the name.
 - Settings has one **Network** tab instead of DNS and Registries: local DNS domains, the container network's IPv4 and IPv6 subnets, and the default registry with your registry logins. Settings → System now covers only resources, the builder, machines and the configuration file.
+- Detail panels with several status badges (a container's state and a newer image, a network that's built in and in use) show them as small overlapping icons that fan out into labels when you point at them, so the header keeps its room for the name and buttons.
 
 ### Fixed
 

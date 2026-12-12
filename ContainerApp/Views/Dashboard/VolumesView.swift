@@ -164,9 +164,7 @@ struct VolumeDetailPanel: View {
                 .truncationMode(.middle)
                 .layoutPriority(1)
 
-                if volume.isInUse {
-                    DetailBadge(title: "In Use", systemImage: "checkmark.circle.fill", color: .green)
-                }
+                BadgeStack(badges: volume.isInUse ? [.inUse] : [])
 
                 Spacer()
 

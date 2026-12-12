@@ -200,6 +200,24 @@ struct ViewSnapshotTests {
         try await snapshot(CommandPaletteView {}, model: model, size: CGSize(width: 560, height: 420), named: "palette")
     }
 
+    @Test("Badge stack, collapsed and fanned out")
+    func badgeStack() async throws {
+        let model = try await makeModel(section: .all)
+        let badges = [
+            StatusBadge(title: "Running", systemImage: "play.circle.fill", color: .green),
+            StatusBadge(title: "Newer Image", systemImage: "arrow.triangle.2.circlepath", color: .orange),
+            .updateAvailable(help: ""),
+        ]
+        let view = VStack(alignment: .leading, spacing: 24) {
+            BadgeStack(badges: badges)
+            BadgeStack(badges: badges, startsExpanded: true)
+            BadgeStack(badges: [.inUse])
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        try await snapshot(view, model: model, size: CGSize(width: 420, height: 160), named: "badges")
+    }
+
     // MARK: Settings
 
     @Test("Settings → System")

@@ -172,12 +172,11 @@ struct NetworkDetailPanel: View {
                 .truncationMode(.middle)
                 .layoutPriority(1)
 
-                if network.isBuiltin {
-                    DetailBadge(title: "Built-in", color: .blue)
-                }
-                if network.isInUse {
-                    DetailBadge(title: "In Use", systemImage: "checkmark.circle.fill", color: .green)
-                }
+                BadgeStack(badges: [
+                    network.isBuiltin ? StatusBadge(title: "Built-in", systemImage: "lock.fill", color: .blue,
+                                                    help: "The container system's own network: it can't be deleted") : nil,
+                    network.isInUse ? .inUse : nil,
+                ].compactMap { $0 })
 
                 Spacer()
 

@@ -20,6 +20,23 @@ struct ContainerDetailPanel: View {
         "\(container.id)|\(container.state.rawValue)|\(container.startedAt?.timeIntervalSince1970 ?? 0)"
     }
 
+    /// The state, then whether a newer image is waiting.
+    private var badges: [StatusBadge] {
+        var badges = [StatusBadge(title: container.state.displayName, systemImage: container.state.systemImage, color: container.state.color)]
+        switch model.freshness(of: container) {
+        case .current:
+            break
+        case .newerImagePulled:
+            badges.append(StatusBadge(
+                title: "Newer Image", systemImage: "arrow.triangle.2.circlepath", color: .orange,
+                help: "A newer \(container.image) was pulled after this container was created: recreate it to use it"))
+        case .updateAvailable:
+            badges.append(.updateAvailable(
+                help: "The registry has a newer \(container.image): recreate the container to pull and use it"))
+        }
+        return badges
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // MARK: Header
@@ -48,19 +65,7 @@ struct ContainerDetailPanel: View {
                 .help(pinned ? "Unpin from the menu bar" : "Pin to the top of the menu bar, with a notice when it starts or stops outside Container")
                 .accessibilityLabel(pinned ? "Unpin" : "Pin")
 
-                // State badge
-                DetailBadge(title: container.state.displayName, systemImage: container.state.systemImage, color: container.state.color)
-
-                switch model.freshness(of: container) {
-                case .current:
-                    EmptyView()
-                case .newerImagePulled:
-                    DetailBadge(title: "Newer Image", systemImage: "arrow.triangle.2.circlepath", color: .orange)
-                        .help("A newer \(container.image) was pulled after this container was created: recreate it to use it")
-                case .updateAvailable:
-                    DetailBadge(title: "Update Available", systemImage: "arrow.down.circle.fill", color: .blue)
-                        .help("The registry has a newer \(container.image): recreate the container to pull and use it")
-                }
+                BadgeStack(badges: badges)
 
                 Spacer()
 

@@ -54,14 +54,12 @@ struct ImageDetailPanel: View {
                 .truncationMode(.middle)
                 .layoutPriority(1)
 
-                if image.isInUse {
-                    DetailBadge(title: "In Use", systemImage: "checkmark.circle.fill", color: .green)
-                }
-
-                if model.updateOutcome(for: image) == .updateAvailable {
-                    DetailBadge(title: "Update Available", systemImage: "arrow.down.circle.fill", color: .blue)
-                        .help("The registry has a newer image for \(image.tag ?? "this tag"): pull it, then recreate the containers that use it")
-                }
+                BadgeStack(badges: [
+                    image.isInUse ? .inUse : nil,
+                    model.updateOutcome(for: image) == .updateAvailable
+                        ? .updateAvailable(help: "The registry has a newer image for \(image.tag ?? "this tag"): pull it, then recreate the containers that use it")
+                        : nil,
+                ].compactMap { $0 })
 
                 Spacer()
 
