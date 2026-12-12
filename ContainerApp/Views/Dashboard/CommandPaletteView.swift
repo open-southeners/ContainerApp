@@ -1,14 +1,16 @@
 import SwiftUI
 
 /// The ⌘K command palette: type to find a page, an action, or a container, image or
-/// Compose project and what to do with it; ↑ ↓ to choose, Return to run.
+/// Compose project and what to do with it; ↑ ↓ to choose, Return to run. Floats over
+/// the dashboard (`CommandPaletteOverlay`), which closes it on a click outside.
 struct CommandPaletteView: View {
     @Environment(ContainersViewModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.openSettings) private var openSettings
 
     /// Shows the dashboard's Pull Image sheet, which belongs to the window.
     var pullImage: () -> Void
+    /// Closes the palette.
+    var close: () -> Void = {}
 
     @State private var query = ""
     @State private var selection: PaletteCommand.ID?
@@ -22,12 +24,13 @@ struct CommandPaletteView: View {
             .prefix(Self.rowLimit))
 
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass")
+                    .font(.title2)
                     .foregroundStyle(.secondary)
                 TextField("Search pages, actions, containers and images", text: $query)
                     .textFieldStyle(.plain)
-                    .font(.title3)
+                    .font(.title2)
                     .focused($isSearchFocused)
                     .onSubmit { run(results.first { $0.id == selection } ?? results.first) }
                     .onKeyPress(.downArrow) {
@@ -39,7 +42,8 @@ struct CommandPaletteView: View {
                         return .handled
                     }
             }
-            .padding(14)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 18)
 
             Divider()
 
@@ -55,21 +59,24 @@ struct CommandPaletteView: View {
                             .id(command.id)
                             .contentShape(Rectangle())
                             .onTapGesture { run(command) }
+                            .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12))
                     }
                     .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .contentMargins(.vertical, 8, for: .scrollContent)
                     .onChange(of: selection) { _, id in
                         if let id { proxy.scrollTo(id) }
                     }
                 }
             }
         }
-        .frame(width: 560, height: 420)
+        .frame(width: 680, height: 520)
         .onAppear { isSearchFocused = true }
         .onChange(of: query) {
             selection = CommandPalette.filter(CommandPalette.commands(for: model), query: query).first?.id
         }
         .task { selection = results.first?.id }
-        .onExitCommand { dismiss() }
+        .onExitCommand { close() }
     }
 
     private func move(by offset: Int, in results: [PaletteCommand]) {
@@ -80,7 +87,7 @@ struct CommandPaletteView: View {
 
     private func run(_ command: PaletteCommand?) {
         guard let command else { return }
-        dismiss()
+        close()
         switch command.action {
         case .openSettings: openSettings()
         case .pullImage:
@@ -95,20 +102,51 @@ struct CommandPaletteView: View {
     }
 }
 
+/// The palette floating over the dashboard on a light dimming layer; a click on the
+/// layer, Escape or running a command closes it.
+struct CommandPaletteOverlay: View {
+    @Environment(ContainersViewModel.self) private var model
+    var pullImage: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.black.opacity(0.18)
+                .contentShape(Rectangle())
+                .onTapGesture { close() }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel("Close the command palette")
+            CommandPaletteView(pullImage: pullImage, close: close)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.separator))
+                .shadow(color: .black.opacity(0.25), radius: 24, y: 10)
+                .padding(.top, 48)
+                .padding(.horizontal, 24)
+        }
+        .transition(.opacity)
+    }
+
+    private func close() {
+        model.isCommandPalettePresented = false
+    }
+}
+
 private struct PaletteRow: View {
     let command: PaletteCommand
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 14) {
             Image(systemName: command.systemImage)
-                .frame(width: 20)
+                .font(.title3)
+                .frame(width: 26)
                 .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(command.title)
+                    .font(.title3)
                     .lineLimit(1)
                 if let subtitle = command.subtitle {
                     Text(subtitle)
-                        .font(.caption)
+                        .font(.callout)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -116,11 +154,12 @@ private struct PaletteRow: View {
             Spacer(minLength: 8)
             if let shortcut = command.shortcut {
                 Text(shortcut)
-                    .font(.caption.monospaced())
+                    .font(.body)
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 7)
+        .padding(.horizontal, 4)
     }
 }
 

@@ -77,9 +77,9 @@ enum CommandPalette {
                 PaletteCommand("Run Container…", systemImage: "play.circle", keywords: ["new", "create"],
                                shortcut: "⇧⌘N", action: .runContainer),
                 PaletteCommand("Pull Image…", systemImage: "arrow.down.circle", keywords: ["download"],
-                               action: .pullImage),
+                               shortcut: "⇧⌘P", action: .pullImage),
                 PaletteCommand("Build Image…", systemImage: "hammer", keywords: ["dockerfile"],
-                               action: .buildImage),
+                               shortcut: "⇧⌘B", action: .buildImage),
                 PaletteCommand("Check Images for Updates", systemImage: "arrow.triangle.2.circlepath",
                                keywords: ["registry", "newer"], action: .checkImageUpdates),
                 PaletteCommand("Stop Container System", systemImage: "stop.fill", action: .stopSystem),
@@ -89,7 +89,7 @@ enum CommandPalette {
         }
         commands += [
             PaletteCommand("Add Compose Project…", systemImage: "plus", keywords: ["compose", "yaml"],
-                           action: .addComposeProject),
+                           shortcut: "⌘O", action: .addComposeProject),
             PaletteCommand("Refresh", systemImage: "arrow.clockwise", keywords: ["reload"], shortcut: "⌘R",
                            action: .refresh),
             PaletteCommand("Settings…", systemImage: "gearshape", keywords: ["preferences"], shortcut: "⌘,",

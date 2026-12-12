@@ -197,7 +197,7 @@ struct ViewSnapshotTests {
     @Test("Command palette")
     func commandPalette() async throws {
         let model = try await makeModel(section: .all)
-        try await snapshot(CommandPaletteView {}, model: model, size: CGSize(width: 560, height: 420), named: "palette")
+        try await snapshot(CommandPaletteView {}, model: model, size: CGSize(width: 680, height: 520), named: "palette")
     }
 
     @Test("Badge stack, collapsed and fanned out")

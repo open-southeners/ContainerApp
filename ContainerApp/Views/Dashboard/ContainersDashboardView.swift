@@ -135,6 +135,12 @@ struct ContainersDashboardView: View {
                 }
             }
         }
+        .overlay {
+            if model.isCommandPalettePresented {
+                CommandPaletteOverlay { model.isPullSheetPresented = true }
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: model.isCommandPalettePresented)
         .fileDropTarget()
         .sheet(item: $model.pruneRequest) { kind in
             PruneSheet(kind: kind)
@@ -153,9 +159,6 @@ struct ContainersDashboardView: View {
         }
         .sheet(isPresented: $model.isPullSheetPresented) {
             PullImageSheet()
-        }
-        .sheet(isPresented: $model.isCommandPalettePresented) {
-            CommandPaletteView { model.isPullSheetPresented = true }
         }
         .sheet(item: $model.containerToRecreate) { container in
             RecreateContainerSheet(
