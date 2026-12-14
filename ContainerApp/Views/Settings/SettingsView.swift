@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 /// The Settings window (Container → Settings…, ⌘,), in tabs: General (CLI paths,
-/// Docker aliases, About), System (the container system's `config.toml`), Storage
+/// Docker aliases, the menu bar readout, About), System (the container system's `config.toml`), Storage
 /// (disk usage and Prune Everything), DNS (local DNS domains) and Registries (registry
 /// logins).
 struct SettingsView: View {
@@ -60,6 +60,8 @@ private struct GeneralSettingsTab: View {
             )
 
             DockerCompatSection()
+
+            MenuBarSection()
 
             NotificationsSection()
 
@@ -195,6 +197,48 @@ private struct ImageUpdatesSection: View {
                 """)
                 .foregroundStyle(.secondary)
         }
+    }
+}
+
+// MARK: - Menu bar section
+
+/// What the menu bar item shows beside its icon (see `MenuBarReadout`): the icon
+/// alone, or any of the running count, CPU graph, memory and disk space.
+private struct MenuBarSection: View {
+    @AppStorage(MenuBarReadout.storageKey) private var readout = MenuBarReadout.all
+    @AppStorage(MenuBarReadout.iconOnlyKey) private var iconOnly = false
+
+    var body: some View {
+        Section {
+            Picker("Show", selection: $iconOnly) {
+                Text("Icon and readout").tag(false)
+                Text("Icon only").tag(true)
+            }
+            Group {
+                Toggle("Running containers", isOn: shows(.runningCount))
+                Toggle("CPU graph", isOn: shows(.cpu))
+                Toggle("Memory in use", isOn: shows(.memory))
+                Toggle("Disk space in use", isOn: shows(.disk))
+            }
+            .disabled(iconOnly)
+        } header: {
+            Text("Menu Bar")
+        } footer: {
+            Text("""
+                What the menu bar shows beside Container's icon while the container system runs. \
+                Turning every part off shows the icon alone. The popover always shows every number.
+                """)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func shows(_ part: MenuBarReadout) -> Binding<Bool> {
+        Binding(
+            get: { readout.contains(part) },
+            set: { isOn in
+                if isOn { readout.insert(part) } else { readout.remove(part) }
+            }
+        )
     }
 }
 

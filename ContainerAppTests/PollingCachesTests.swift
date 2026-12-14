@@ -74,6 +74,32 @@ struct MenuBarImageTests {
         #expect(key(cpu: [0, 0]) != key(cpu: [0, 0, 0]))
     }
 
+    @Test("Hidden parts don't change the key")
+    func hiddenParts() {
+        func key(count: Int, cpu: [Double], memory: UInt64, readout: MenuBarReadout) -> MenuBarLabel.RenderKey {
+            MenuBarLabel.RenderKey(
+                runningCount: count, cpu: cpu, cpuScale: 100, memoryBytes: memory, diskBytes: 1 << 30,
+                readout: readout, scale: 2
+            )
+        }
+        let diskOnly: MenuBarReadout = [.disk]
+        #expect(key(count: 1, cpu: [0], memory: 1 << 20, readout: diskOnly)
+            == key(count: 9, cpu: [80, 90], memory: 900 << 20, readout: diskOnly))
+        #expect(key(count: 1, cpu: [0], memory: 1 << 20, readout: .all)
+            != key(count: 1, cpu: [0], memory: 1 << 20, readout: diskOnly))
+    }
+
+    @Test("Nothing to show draws the plain icon")
+    func iconOnly() {
+        let none = MenuBarLabel.render(runningCount: 2, cpu: [0, 1], cpuScale: 100, memoryBytes: 1 << 20, readout: [])
+        #expect(none === MenuBarLabel.icon)
+        // Disk alone before its size is known.
+        let noDisk = MenuBarLabel.render(runningCount: 2, cpu: [0, 1], cpuScale: 100, memoryBytes: 1 << 20, readout: [.disk])
+        #expect(noDisk === MenuBarLabel.icon)
+        #expect(MenuBarReadout.shown(.all, iconOnly: true).isEmpty)
+        #expect(MenuBarReadout.shown([.cpu], iconOnly: false) == [.cpu])
+    }
+
     @Test("An unchanged readout returns the image it rendered before")
     func reusesImage() {
         let first = MenuBarLabel.render(runningCount: 2, cpu: [0, 0.3], cpuScale: 100, memoryBytes: 300 << 20)

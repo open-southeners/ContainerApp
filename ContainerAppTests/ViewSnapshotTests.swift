@@ -218,6 +218,26 @@ struct ViewSnapshotTests {
         try await snapshot(view, model: model, size: CGSize(width: 420, height: 160), named: "badges")
     }
 
+    // MARK: Menu bar
+
+    @Test("Menu bar readouts: everything, count and CPU, memory only, disk only")
+    func menuBarReadouts() async throws {
+        let model = try await makeModel(section: .all)
+        let cpu: [Double] = [5, 12, 30, 22, 48, 35, 60, 41, 20, 26, 18, 9]
+        let readouts: [MenuBarReadout] = [.all, [.runningCount, .cpu], [.memory], [.disk], []]
+        let view = VStack(alignment: .leading, spacing: 8) {
+            ForEach(readouts, id: \.rawValue) { readout in
+                Image(nsImage: MenuBarLabel.render(
+                    runningCount: 4, cpu: cpu, cpuScale: 100, memoryBytes: 1_536 << 20,
+                    diskBytes: 12_400_000_000, readout: readout
+                ))
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        try await snapshot(view, model: model, size: CGSize(width: 240, height: 180), named: "menu-bar-readouts")
+    }
+
     // MARK: Settings
 
     @Test("Settings → System")

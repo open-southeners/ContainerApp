@@ -383,7 +383,9 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   the banners.
 - **Menu bar label** — `MenuBarLabel` renders the icon, count, sparkline and RAM into one
   template `NSImage` with `ImageRenderer`, because `MenuBarExtra` labels only reliably draw
-  a single image and text.
+  a single image and text. Which parts it draws is `MenuBarReadout` (an option set in
+  UserDefaults `menuBarReadout`, plus `menuBarIconOnly`; Settings → General → Menu Bar);
+  hidden parts are left out of its `RenderKey`, and nothing to draw returns the plain icon.
 - **Widgets** (`ContainerWidgets/`, a WidgetKit app extension; `Shared/` is compiled into both
   targets, and the widget target also compiles `ContainerState`, `StatsGraphics` and the state
   colours from the app) — extensions must be sandboxed, so the widgets never talk to the

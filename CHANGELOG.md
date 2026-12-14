@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Menu bar readout options**: Settings → General → **Menu Bar** chooses what shows beside Container's icon in the menu bar: the running container count, the CPU graph, the memory in use and the disk space in use, each on or off. **Icon only** hides the readout and keeps the icon alone, without forgetting which parts you picked. The popover still shows every number.
+
 ### Changed
 
 - Container uses much less CPU in the background. With only the menu bar readout on screen it now updates every 10 seconds instead of every 2, and goes back to every 2 seconds as soon as the popover, the dashboard or any other window is showing. The graphs keep their time scale: an update that covers 10 seconds fills five columns with its average. A container that stops on its own or a pinned container that changes is noticed within 10 seconds when no window is open.
