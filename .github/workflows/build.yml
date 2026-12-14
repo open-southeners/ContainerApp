@@ -3,13 +3,29 @@ name: Build
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "**.md"
-      - "plans/**"
+    # Only changes that can affect the app or its tests start a macOS build; docs,
+    # images and templates don't.
+    paths:
+      - "ContainerApp/**"
+      - "ContainerAppTests/**"
+      - "ContainerWidgets/**"
+      - "Shared/**"
+      - "Fixtures/**"
+      - "scripts/**"
+      - "project.yml"
+      - "Package.resolved"
+      - ".github/workflows/build.yml"
   pull_request:
-    paths-ignore:
-      - "**.md"
-      - "plans/**"
+    paths:
+      - "ContainerApp/**"
+      - "ContainerAppTests/**"
+      - "ContainerWidgets/**"
+      - "Shared/**"
+      - "Fixtures/**"
+      - "scripts/**"
+      - "project.yml"
+      - "Package.resolved"
+      - ".github/workflows/build.yml"
   # Run by hand with the current MARKETING_VERSION to check signing and notarization
   # without publishing a release; the signed zip is kept as the run's artifact.
   workflow_dispatch:
@@ -44,6 +60,20 @@ jobs:
   build:
     name: Build
     runs-on: macos-26
+    # A release commit pushed to main is built by its tag's Release workflow (which calls
+    # this one with a version), so the main push skips it rather than build it twice.
+    if: >-
+      inputs.version != ''
+      || github.event_name != 'push'
+      || !startsWith(github.event.head_commit.message, 'chore: release')
+    # A newer push to the same branch or pull request cancels the run it replaces.
+    # Release and hand-started builds have groups of their own and are never cancelled.
+    concurrency:
+      group: >-
+        build-${{ inputs.version != '' && format('release-{0}', inputs.version)
+        || github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id)
+        || github.event.pull_request.number || github.ref }}
+      cancel-in-progress: ${{ inputs.version == '' && github.event_name != 'workflow_dispatch' }}
 
     env:
       # Fixed, cacheable build locations; only the pinned package versions (no network
@@ -148,7 +178,9 @@ jobs:
 
       # A plain Release build rather than `xcodebuild archive`: it yields the same app
       # (stripped the same way), but reuses the cached build where archive starts over.
+      # Pull requests stop after the tests; main and releases build and package the app.
       - name: Build Release
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           set -euo pipefail
@@ -210,6 +242,7 @@ jobs:
 
       - name: Package .app into zip
         id: package
+        if: github.event_name != 'pull_request'
         shell: bash
         env:
           VERSION: ${{ inputs.version }}
@@ -263,6 +296,7 @@ jobs:
           fi
 
       - name: Upload artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.package.outputs.artifact-name }}

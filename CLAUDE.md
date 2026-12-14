@@ -100,6 +100,13 @@ the project-level setting doesn't reach Swift packages) and caches `build/Derive
 `xcodebuild build DEPLOYMENT_POSTPROCESSING=YES` rather than `archive`, which would start over.
 The cache key changes with the Xcode version and `Package.resolved`; main builds save it.
 
+macOS runners are scarce, so `build.yml` runs as little as it can: only when app, widget, test,
+`Shared/`, `Fixtures/` or `scripts/` files, `project.yml`, `Package.resolved` or the workflow
+itself change (add new top-level source folders to its `paths`); a newer push to a branch or pull
+request cancels the older run; a `main` push whose commit starts with `chore: release` is skipped,
+since its tag's Release workflow builds it; and pull requests stop after the tests (no Release
+build or zip). Release and hand-started builds are never cancelled.
+
 ## Third-party licenses
 
 The app links Apache 2.0 / MIT / BSD / OpenSSL-licensed code (the `apple/container` client,
