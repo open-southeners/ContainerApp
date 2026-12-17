@@ -8,6 +8,10 @@
   Mac application UI for <a href="https://github.com/apple/container">Apple's <code>container</code></a>.
 </p>
 
+<p align="center">
+  <a href="https://www.producthunt.com/products/containerapp?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-containerapp" target="_blank" rel="noopener noreferrer"><img alt="ContainerApp - Run, monitor, and manage Linux containers on your Mac | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1360500&amp;theme=dark&amp;t=1797506822842"></a>
+</p>
+
 <table align="center">
   <tr>
     <td><img src="docs/images/menu-bar.png" width="270" alt="The menu-bar popover: CPU, memory and disk use, running containers with their CPU use, stopped containers"></td>
