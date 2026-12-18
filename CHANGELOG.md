@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-18
+
 ### Added
 
 - **Menu bar readout options**: Settings → General → **Menu Bar** chooses what shows beside Container's icon in the menu bar: the running container count, the CPU graph, the memory in use and the disk space in use, each on or off. **Icon only** hides the readout and keeps the icon alone, without forgetting which parts you picked. The popover still shows every number.
@@ -266,7 +268,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - XcodeGen `project.yml` as the sole source of truth for the Xcode project (`.xcodeproj` is gitignored).
 - App Sandbox disabled; `NSAppleEventsUsageDescription` declared for Terminal scripting.
 
-[Unreleased]: https://github.com/open-southeners/ContainerApp/compare/1.11.0...HEAD
+[Unreleased]: https://github.com/open-southeners/ContainerApp/compare/1.12.0...HEAD
+[1.12.0]: https://github.com/open-southeners/ContainerApp/compare/1.11.0...1.12.0
 [1.11.0]: https://github.com/open-southeners/ContainerApp/compare/1.10.0...1.11.0
 [1.10.0]: https://github.com/open-southeners/ContainerApp/compare/1.9.0...1.10.0
 [1.9.0]: https://github.com/open-southeners/ContainerApp/compare/1.8.0...1.9.0
