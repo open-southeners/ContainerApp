@@ -313,7 +313,10 @@ Data flows in one direction: **View → `ContainersViewModel` → `ContainerRunt
   `Output.renderTOML` (what `container system property list` prints); `systemLogs(last:)` runs
   `/usr/bin/log show --style ndjson --info --last <5m|1h|1d> --predicate "subsystem =
   'com.apple.container'"` like `container system logs`, parsed by `SystemLogParser` (newest
-  2,000 kept).
+  2,000 kept). `xpc client handler connection error [error=Connection invalid]` is a race in Apple's
+  `XPCServer` (it marks a request answered only after sending the reply), logged for answered
+  requests when many overlap: hidden unless **Closed connections** is ticked, and capped apart from
+  the other entries.
 - **Advanced run options** — `ContainerRunRequest` also carries `--env-file`, `--tmpfs`,
   `--shm-size`, DNS flags / `--no-dns`, `--cap-add/--cap-drop`, `--ulimit`, `--kernel-arg`, and
   `startAfterCreate` (false = `container create`). Network aliases go on the first `--network`

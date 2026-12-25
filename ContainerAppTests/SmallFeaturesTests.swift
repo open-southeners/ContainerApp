@@ -237,6 +237,19 @@ struct SystemPageTests {
         #expect(SystemLogParser.parse(output).count == SystemLogParser.entryLimit)
     }
 
+    @Test("Closed connections don't push other entries out")
+    func closedConnections() {
+        let closed = #"{"messageType":"Error","eventMessage":"xpc client handler connection error [error=Connection invalid]"}"#
+        let interrupted = #"{"messageType":"Error","eventMessage":"xpc client handler connection error [error=Connection interrupted]"}"#
+        let real = #"{"messageType":"Error","eventMessage":"route handler threw an error"}"#
+        let lines = [real, interrupted] + Array(repeating: closed, count: SystemLogParser.entryLimit + 5)
+        let entries = SystemLogParser.parse(lines.joined(separator: "\n"))
+        #expect(entries.count == SystemLogParser.entryLimit + 2)
+        #expect(entries.prefix(2).map(\.id) == [0, 1])
+        #expect(entries.filter { !$0.isClosedConnection }.count == 2)
+        #expect(entries.map(\.id) == entries.map(\.id).sorted())
+    }
+
     @Test("Details load while the system runs and clear when it doesn't")
     func info() async {
         let (model, _) = makeModel()

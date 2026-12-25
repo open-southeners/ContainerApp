@@ -33,6 +33,13 @@ struct SystemLogEntry: Identifiable, Sendable, Equatable {
     var message: String
 
     var isError: Bool { level == "Error" || level == "Fault" }
+
+    /// A client hanging up, which the services often log as an error although the request
+    /// was answered: `XPCServer` marks a request answered only after sending the reply, so a
+    /// client that closes right away beats it. An *interrupted* connection isn't one of these.
+    var isClosedConnection: Bool {
+        message == "xpc client handler connection error [error=Connection invalid]"
+    }
 }
 
 /// How far back the System page reads the log, as `container system logs --last`.
@@ -55,6 +62,8 @@ enum SystemLogWindow: String, CaseIterable, Sendable, Identifiable {
 /// Reads `log show --style ndjson` output into entries.
 enum SystemLogParser {
     /// The most entries kept: a day's log can hold far more than a list shows usefully.
+    /// Closed connections are counted apart, since they outnumber everything else and
+    /// would push the entries worth reading out.
     static let entryLimit = 2_000
 
     private static let dateFormatter: DateFormatter = {
@@ -64,7 +73,8 @@ enum SystemLogParser {
         return formatter
     }()
 
-    /// Entries in order, the newest `entryLimit` of them. Lines that aren't log events
+    /// Entries in order: the newest `entryLimit` closed connections and the newest
+    /// `entryLimit` of everything else. Lines that aren't log events
     /// (the "Filtering the log data…" header, the closing summary) are skipped.
     static func parse(_ output: String) -> [SystemLogEntry] {
         var entries: [SystemLogEntry] = []
@@ -84,6 +94,16 @@ enum SystemLogParser {
             ))
         }
         guard entries.count > entryLimit else { return entries }
-        return Array(entries.suffix(entryLimit))
+        var closedConnections = 0
+        var others = 0
+        let newestFirst = entries.reversed().filter { entry in
+            if entry.isClosedConnection {
+                closedConnections += 1
+                return closedConnections <= entryLimit
+            }
+            others += 1
+            return others <= entryLimit
+        }
+        return newestFirst.reversed()
     }
 }

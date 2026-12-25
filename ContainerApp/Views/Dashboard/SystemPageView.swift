@@ -137,14 +137,21 @@ private struct SystemOverview: View {
 private struct SystemLogView: View {
     @Environment(ContainersViewModel.self) private var model
     @State private var errorsOnly = false
+    @State private var showsClosedConnections = false
     @State private var search = ""
 
     private var entries: [SystemLogEntry] {
         model.systemLogEntries.reversed().filter { entry in
-            (!errorsOnly || entry.isError)
+            (showsClosedConnections || !entry.isClosedConnection)
+                && (!errorsOnly || entry.isError)
                 && (search.isEmpty || entry.message.localizedCaseInsensitiveContains(search)
                     || entry.process.localizedCaseInsensitiveContains(search))
         }
+    }
+
+    private var emptyDescription: String {
+        let hidesSome = !showsClosedConnections && model.systemLogEntries.contains(where: \.isClosedConnection)
+        return "The container services logged nothing\(hidesSome ? " but closed connections" : "") in this period\(errorsOnly ? " at error level" : "")."
     }
 
     var body: some View {
@@ -158,6 +165,9 @@ private struct SystemLogView: View {
                 .fixedSize()
                 Toggle("Errors only", isOn: $errorsOnly)
                     .toggleStyle(.checkbox)
+                Toggle("Closed connections", isOn: $showsClosedConnections)
+                    .toggleStyle(.checkbox)
+                    .help("Show \u{201C}Connection invalid\u{201D} lines. The container services log them as errors when a client disconnects, usually after its request was answered.")
                 TextField("Filter", text: $search, prompt: Text("Filter"))
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 220)
@@ -182,7 +192,7 @@ private struct SystemLogView: View {
             if entries.isEmpty, !model.isLoadingSystemLogs {
                 ContentUnavailableView(
                     "No Log Entries", systemImage: "doc.text",
-                    description: Text("The container services logged nothing in this period\(errorsOnly ? " at error level" : "").")
+                    description: Text(emptyDescription)
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

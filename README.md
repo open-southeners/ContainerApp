@@ -71,7 +71,7 @@ It then installs the recommended Linux kernel and starts the container system. A
 - **Volumes**: size, the containers using each one, create, delete and prune
 - **Networks**: mode, subnet and the containers attached with their addresses; create, delete and prune
 - **Compose**: register compose files, then **Up**, **Build** and stop whole projects or single services (needs `container-compose`)
-- **System**: the container services' version and folders, the default kernel and its boot arguments, the running system's properties, and its own log (`container system logs`) with a period, an errors-only switch and a filter
+- **System**: the container services' version and folders, the default kernel and its boot arguments, the running system's properties, and its own log (`container system logs`) with a period, an errors-only switch and a filter, leaving out the harmless closed-connection errors unless you ask for them
 
 ### Shortcuts and Spotlight
 - **Start Container**, **Stop Container** and **Open Container** actions in Shortcuts, alongside **Add Compose Project** and **Build Image**

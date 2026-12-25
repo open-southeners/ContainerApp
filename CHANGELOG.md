@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The System page's log hides the red `xpc client handler connection error [error=Connection invalid]` lines, which the container services log when a client disconnects, usually after its request was answered. They no longer push other entries out of longer periods such as **Last day**. Tick **Closed connections** to see them.
+
 ## [1.12.0] - 2026-12-18
 
 ### Added
